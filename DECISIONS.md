@@ -84,7 +84,7 @@ A second invoice for the same tenant and month is shown under *Possible billing 
 Grace period 5 days, follow-up after 7 days. These are guesses, and they're questions for Sarah (see 6).
 
 **D10. Stack.**
-Next.js 15 (server components + server actions), TypeScript, SQLite with Drizzle, Vitest. It's close to Rumli's stack, and moving to Postgres is a driver change. All the logic lives in `src/domain/` as plain functions with no framework, so it's easy to test and easy to move.
+Next.js 15 (server components + server actions), TypeScript, SQLite with Drizzle (through libsql, which installs without a compiler, so `npm install` just works), Vitest. It's close to Rumli's stack, and moving to Postgres is a driver change. All the logic lives in `src/domain/` as plain functions with no framework, so it's easy to test and easy to move.
 
 **Out of scope, on purpose:** real auth (a "you are Sarah/Jonas" picker), sending emails from the app, bank integration, late fees and formal reminder letters, owner reporting, editing rules in the UI.
 

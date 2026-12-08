@@ -13,14 +13,13 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
+    "@libsql/client": "^0.18.0",
     "drizzle-orm": "^0.45.4",
     "next": "^15.5.29",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "drizzle-kit": "^0.31.11",

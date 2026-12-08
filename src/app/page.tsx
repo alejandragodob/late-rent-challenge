@@ -15,7 +15,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const params = await searchParams;
   const asOf = resolveAsOf(params.asOf);
   const user = (await cookies()).get("user")?.value ?? null;
-  const { queue } = loadQueue(asOf);
+  const { queue } = await loadQueue(asOf);
   const toChase = queue.firstReminder.length + queue.followUp.length;
   const notice = params.notice;
 

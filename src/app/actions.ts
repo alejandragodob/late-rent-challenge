@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { db, schema } from "@/db/client";
+import { db, ensureSchema, schema } from "@/db/client";
 import { contactConflict } from "@/domain/queue";
 import { loadContacts, TEAM } from "@/server/state";
 import { invoices } from "@/server/state";
@@ -13,6 +13,7 @@ const now = () => new Date().toISOString();
 async function currentUser(): Promise<string> {
   const user = (await cookies()).get("user")?.value;
   if (!user || !TEAM.includes(user as (typeof TEAM)[number])) redirect("/?notice=Pick+who+you+are+first");
+  await ensureSchema();
   return user;
 }
 
@@ -36,24 +37,23 @@ export async function logContact(form: FormData) {
 
   // The guard: re-checked on the server at the moment of writing, so two people
   // working from the same screen can't both send a reminder.
-  const conflict = contactConflict(tenantId, on, loadContacts());
+  const conflict = contactConflict(tenantId, on, await loadContacts());
   if (conflict) {
     back(on, `Not logged: ${conflict.by} already contacted ${tenantName(tenantId)} on ${conflict.on}.`);
   }
 
-  db.insert(schema.contacts).values({ tenantId, by, on, note, createdAt: now() }).run();
+  await db.insert(schema.contacts).values({ tenantId, by, on, note, createdAt: now() });
   // Whoever sends the first reminder owns the follow-up, unless someone already does.
-  db.insert(schema.owners).values({ tenantId, owner: by }).onConflictDoNothing().run();
+  await db.insert(schema.owners).values({ tenantId, owner: by }).onConflictDoNothing();
   back(on, `Logged: ${by} contacted ${tenantName(tenantId)}.`);
 }
 
 export async function claimTenant(form: FormData) {
   const by = await currentUser();
   const tenantId = String(form.get("tenantId"));
-  db.insert(schema.owners)
+  await db.insert(schema.owners)
     .values({ tenantId, owner: by })
     .onConflictDoUpdate({ target: schema.owners.tenantId, set: { owner: by } })
-    .run();
   back(String(form.get("asOf")), `${by} now owns ${tenantName(tenantId)}.`);
 }
 
@@ -61,10 +61,9 @@ export async function resolvePayment(form: FormData) {
   const by = await currentUser();
   const paymentId = String(form.get("paymentId"));
   const tenantId = String(form.get("tenantId") ?? "") || null;
-  db.insert(schema.paymentResolutions)
+  await db.insert(schema.paymentResolutions)
     .values({ paymentId, tenantId, by, createdAt: now() })
     .onConflictDoUpdate({ target: schema.paymentResolutions.paymentId, set: { tenantId, by, createdAt: now() } })
-    .run();
   back(
     String(form.get("asOf")),
     tenantId ? `${paymentId} assigned to ${tenantName(tenantId)}.` : `${paymentId} marked as not rent.`,
@@ -75,9 +74,8 @@ export async function reviewInvoice(form: FormData) {
   const by = await currentUser();
   const invoiceId = String(form.get("invoiceId"));
   const verdict = String(form.get("verdict")) === "valid" ? "valid" : "duplicate";
-  db.insert(schema.invoiceReviews)
+  await db.insert(schema.invoiceReviews)
     .values({ invoiceId, verdict, by, createdAt: now() })
     .onConflictDoUpdate({ target: schema.invoiceReviews.invoiceId, set: { verdict, by, createdAt: now() } })
-    .run();
   back(String(form.get("asOf")), `${invoiceId} marked as ${verdict === "valid" ? "a real invoice" : "a duplicate"}.`);
 }
