@@ -1,121 +1,83 @@
 import Link from "next/link";
-import { CalendarDays, CheckCheck, Hourglass, Mail, PauseCircle, Repeat } from "lucide-react";
+import { ArrowLeftRight, BellDot, FileText, LayoutDashboard, Users } from "lucide-react";
 import { cn, fmtDate } from "@/lib/utils";
-import { setUser } from "../actions";
-import { href, ret, SECTIONS, type Nav, type Section } from "./nav";
+import { href, type Nav } from "./nav";
 
-const ICONS: Record<Section, typeof Mail> = {
-  check: CheckCheck,
-  remind: Mail,
-  follow: Repeat,
-  waiting: Hourglass,
-  hold: PauseCircle,
-};
-
-export function Sidebar(props: {
-  nav: Nav;
-  counts: Record<Section, number>;
-  user: string | null;
-  asOf: string;
-  team: string[];
-}) {
-  const { nav, counts, user, asOf, team } = props;
-  const base = { tenant: undefined, payment: undefined, invoice: undefined };
+/**
+ * Rent's own menu: the Overview, everyone you look after, and a shortcut straight to
+ * the ones who need something. Invoices and Bank reconciliation exist in Rumli, not here.
+ */
+export function Sidebar(props: { nav: Nav; tenants: number; attention: number; asOf: string }) {
+  const { nav, tenants, attention, asOf } = props;
+  const reset = { filter: "all" as const, tenant: undefined, payment: undefined, invoice: undefined };
+  const item = (active: boolean) =>
+    cn(
+      "flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors",
+      active ? "bg-raised text-foreground" : "text-muted-foreground hover:bg-raised/60 hover:text-foreground",
+    );
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col bg-canvas">
-      <div className="px-5 pt-6 pb-5">
-        <div className="font-serif text-2xl leading-none tracking-tight">rumli.</div>
-        <div className="mt-3 text-sm">Rent follow-up</div>
-        <div className="mt-0.5 text-xs text-muted-foreground">Bank data up to {fmtDate(asOf, true)}</div>
+    <aside className="flex w-56 shrink-0 flex-col bg-canvas">
+      <div className="px-5 pt-[1.1rem] pb-5">
+        <div className="text-lg leading-tight">Rent</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">Collection and arrears</div>
       </div>
 
-      {/* Who's working: decides "My day" and who a contact is logged as. */}
-      <div className="px-3">
-        <div className="eyebrow mb-1.5 px-2">You are</div>
-        <form action={setUser} className="flex rounded-full bg-muted p-1 text-sm">
-          <input type="hidden" name="ret" value={ret(nav)} />
-          {team.map((t) => (
-            <button
-              key={t}
-              name="user"
-              value={t}
-              className={cn(
-                "flex-1 rounded-full px-2 py-1.5 font-medium transition-colors",
-                user === t ? "bg-background text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t}
-            </button>
-          ))}
-        </form>
+      <nav className="flex flex-col gap-0.5 px-3">
+        <Link
+          href={href(nav, { view: "overview", ...reset })}
+          aria-current={nav.view === "overview" ? "page" : undefined}
+          className={item(nav.view === "overview")}
+        >
+          <LayoutDashboard className="size-4" />
+          Overview
+        </Link>
+        <Link
+          href={href(nav, { view: "tenants", ...reset })}
+          aria-current={nav.view === "tenants" ? "page" : undefined}
+          className={item(nav.view === "tenants")}
+        >
+          <Users className="size-4" />
+          <span className="flex-1">My tenants</span>
+          <span className="px-2 text-xs text-muted-foreground tabular-nums">{tenants}</span>
+        </Link>
+        <Link
+          href={href(nav, { view: "review", ...reset })}
+          aria-current={nav.view === "review" ? "page" : undefined}
+          className={item(nav.view === "review")}
+        >
+          <BellDot className="size-4" />
+          <span className="flex-1">Needs attention</span>
+          {attention > 0 && (
+            <span className="rounded-full bg-sand-soft px-2 text-xs text-sand tabular-nums">{attention}</span>
+          )}
+        </Link>
 
-        {user && (
-          <div className="mt-2 grid grid-cols-2 gap-1 text-xs">
-            {(["mine", "team"] as const).map((v) => (
-              <Link
-                key={v}
-                href={href(nav, { ...base, view: v })}
-                className={cn(
-                  "rounded-full px-2 py-1.5 text-center font-medium transition-colors",
-                  nav.view === v ? "bg-mint-soft text-mint" : "text-muted-foreground hover:bg-raised hover:text-foreground",
-                )}
-              >
-                {v === "mine" ? "My day" : "Whole team"}
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <nav className="mt-6 flex flex-col gap-0.5 px-3">
-        <div className="eyebrow mb-1.5 px-2">Queue</div>
-        {SECTIONS.map((s) => {
-          const Icon = ICONS[s.id];
-          const active = nav.section === s.id;
-          const empty = counts[s.id] === 0;
-          return (
-            <Link
-              key={s.id}
-              href={href(nav, { ...base, section: s.id })}
-              className={cn(
-                "flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors",
-                active ? "bg-raised text-foreground" : "text-muted-foreground hover:bg-raised/60 hover:text-foreground",
-                empty && !active && "opacity-50",
-              )}
-            >
-              <Icon className="size-4" />
-              <span className="flex-1">{s.label}</span>
-              <span
-                className={cn(
-                  "rounded-full px-2 text-xs tabular-nums",
-                  s.id === "check" && counts.check > 0 ? "bg-sand-soft text-sand" : "text-muted-foreground",
-                )}
-              >
-                {counts[s.id]}
-              </span>
-            </Link>
-          );
-        })}
+        <div className="my-3 border-t border-border/60" />
+        {[
+          { label: "Invoices", icon: FileText },
+          { label: "Bank reconciliation", icon: ArrowLeftRight },
+        ].map(({ label, icon: Icon }) => (
+          <span
+            key={label}
+            aria-disabled
+            title={`${label} (not part of this prototype)`}
+            className="flex cursor-default items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-muted-foreground/50"
+          >
+            <Icon className="size-4" />
+            {label}
+          </span>
+        ))}
       </nav>
 
-      <form method="get" className="mt-auto p-3 text-xs text-muted-foreground">
-        <input type="hidden" name="view" value={nav.view} />
-        <input type="hidden" name="section" value={nav.section} />
-        <label className="eyebrow mb-1.5 flex items-center gap-1.5 px-2" htmlFor="asOf">
-          <CalendarDays className="size-3" /> Pretend today is
-        </label>
-        <div className="flex gap-1">
-          <input
-            id="asOf"
-            name="asOf"
-            type="date"
-            defaultValue={asOf}
-            className="min-w-0 flex-1 rounded-full border border-border bg-background px-3 py-1.5 text-foreground"
-          />
-          <button className="rounded-full border border-border px-3 text-foreground hover:bg-raised">Go</button>
-        </div>
-      </form>
+      {/* Live status, like a real bank connection. */}
+      <div className="mt-auto flex items-center gap-2 px-5 py-4 text-xs text-muted-foreground">
+        <span className="relative flex size-2">
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-mint opacity-60" />
+          <span className="relative inline-flex size-2 rounded-full bg-mint" />
+        </span>
+        Bank synced · {fmtDate(asOf, true)}
+      </div>
     </aside>
   );
 }

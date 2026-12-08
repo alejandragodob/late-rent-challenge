@@ -32,6 +32,10 @@
   --sky-soft: oklch(0.29 0.05 245);
   --coral: oklch(0.76 0.11 35);
   --coral-soft: oklch(0.29 0.045 30);
+  /* Chart fills: deeper steps of mint / sand / coral, checked for colour-blind separation on the dark surface. */
+  --chart-ontime: oklch(0.62 0.12 172);
+  --chart-late: oklch(0.7 0.14 75);
+  --chart-unpaid: oklch(0.6 0.17 30);
 }
 
 @theme inline {
@@ -53,6 +57,9 @@
   --color-sky-soft: var(--sky-soft);
   --color-coral: var(--coral);
   --color-coral-soft: var(--coral-soft);
+  --color-chart-ontime: var(--chart-ontime);
+  --color-chart-late: var(--chart-late);
+  --color-chart-unpaid: var(--chart-unpaid);
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: var(--font-fraunces), ui-serif, Georgia, serif;
 }

@@ -1,5 +1,6 @@
 import { addDays, buildLedgers, PREPAY_WINDOW_DAYS, type TenantLedger } from "./ledger";
-import { findSuspectedDuplicates, matchPayments, tenantsFrom } from "./matching";
+import { matchPayments, tenantsFrom } from "./matching";
+import { classifyDuplicates, type DuplicateCheck } from "./duplicates";
 import type { Invoice, InvoiceReview, Match, Payment, PaymentResolution, Tenant, Unmatched } from "./types";
 
 export type Reconciliation = {
@@ -8,7 +9,9 @@ export type Reconciliation = {
   matches: Match[];
   unmatched: Unmatched[];
   ignored: string[];
-  /** Suspected duplicate invoice id -> the invoice it duplicates. Excludes ones a person marked valid. */
+  /** Second invoices for the same tenant and month, each with a verdict and the evidence for it. */
+  duplicateChecks: DuplicateCheck[];
+  /** Invoice id -> the invoice it duplicates, for every one not counted as debt (a duplicate, or not yet clear). */
   suspectedDuplicates: Map<string, string>;
   ledgers: TenantLedger[];
 };
@@ -52,9 +55,10 @@ export function reconcile(input: {
   const tenants = tenantsFrom(invoices);
   const paymentById = new Map(payments.map((p) => [p.id, p]));
 
-  const reviewed = new Map(invoiceReviews.map((r) => [r.invoiceId, r.verdict]));
+  // A real invoice is debt. A duplicate never is, and an unclear one isn't until someone confirms it (D8).
+  const duplicateChecks = classifyDuplicates(invoices, payments, invoiceReviews);
   const suspectedDuplicates = new Map(
-    [...findSuspectedDuplicates(invoices, payments)].filter(([id]) => reviewed.get(id) !== "valid"),
+    duplicateChecks.filter((c) => c.verdict !== "real").map((c) => [c.invoice.id, c.original.id]),
   );
   const excluded = new Set(suspectedDuplicates.keys());
 
@@ -94,5 +98,5 @@ export function reconcile(input: {
     asOf,
   });
 
-  return { asOf, tenants, matches, unmatched: remaining, ignored, suspectedDuplicates, ledgers };
+  return { asOf, tenants, matches, unmatched: remaining, ignored, duplicateChecks, suspectedDuplicates, ledgers };
 }

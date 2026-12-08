@@ -27,8 +27,11 @@ describe("on Sarah's real data", () => {
     }
   });
 
-  it("flags Lars Kowalski's second March invoice instead of chasing him for it", () => {
+  it("decides by itself that Lars Kowalski's second March invoice is a duplicate, and doesn't chase him for it", () => {
     expect(rec.suspectedDuplicates.get("INV-0618")).toBe("INV-0617");
+    expect(rec.duplicateChecks).toEqual([
+      expect.objectContaining({ verdict: "duplicate", decidedBy: "rumli", invoice: expect.objectContaining({ id: "INV-0618" }) }),
+    ]);
     const lars = rec.ledgers.find((l) => l.tenant.id === "T052")!;
     expect(lars.open.map((o) => o.invoice.id)).not.toContain("INV-0618");
   });

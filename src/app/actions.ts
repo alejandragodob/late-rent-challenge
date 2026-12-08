@@ -1,23 +1,29 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db, ensureSchema, schema } from "@/db/client";
 import { contactConflict } from "@/domain/queue";
-import { loadContacts, resolveAsOf, TEAM } from "@/server/state";
+import { loadContacts, ME, resolveAsOf, TEAM } from "@/server/state";
 import { invoices } from "@/server/state";
 
 const tenantName = (id: string) => invoices.find((i) => i.tenant_id === id)?.tenant ?? id;
 const now = () => new Date().toISOString();
 
-async function currentUser(): Promise<string> {
-  const user = (await cookies()).get("user")?.value;
-  if (!user || !TEAM.includes(user as (typeof TEAM)[number])) redirect("/?notice=Pick+who+you+are+first");
+/**
+ * There's no "who are you" mode: the page is the same for everyone. The name comes
+ * with the action itself ("Sarah sent it"), because that's the fact worth recording.
+ */
+async function named(form: FormData): Promise<string> {
+  const by = String(form.get("by") ?? "");
+  if (!TEAM.includes(by as (typeof TEAM)[number])) back(form, "Say who did it.", "bad");
   await ensureSchema();
-  return user;
+  return by;
 }
 
-/** Return to the screen the person was on (view, section, selection), with a message. */
+/** Checks are shared work: the decision is recorded, not a person's name. */
+const SHARED = "team";
+
+/** Return to the screen the person was on (view, filter, selection), with a message. */
 function back(form: FormData, notice?: string, tone: "ok" | "bad" = "ok"): never {
   const params = new URLSearchParams(String(form.get("ret") ?? ""));
   params.delete("notice");
@@ -27,17 +33,8 @@ function back(form: FormData, notice?: string, tone: "ok" | "bad" = "ok"): never
   redirect(`/?${params}`);
 }
 
-export async function setUser(form: FormData) {
-  (await cookies()).set("user", String(form.get("user")), { path: "/", maxAge: 60 * 60 * 24 * 365 });
-  // Picking who you are opens your own day.
-  const params = new URLSearchParams(String(form.get("ret") ?? ""));
-  params.set("view", "mine");
-  form.set("ret", params.toString());
-  back(form);
-}
-
 export async function logContact(form: FormData) {
-  const by = await currentUser();
+  const by = await named(form);
   const tenantId = String(form.get("tenantId"));
   // The app's "today" (last bank booking, unless the person moved the date).
   const on = resolveAsOf(String(form.get("asOf") ?? ""));
@@ -47,26 +44,18 @@ export async function logContact(form: FormData) {
   // working from the same screen can't both send a reminder.
   const conflict = contactConflict(tenantId, on, await loadContacts());
   if (conflict) {
-    back(form, `Not logged: ${conflict.by} already contacted ${tenantName(tenantId)} on ${new Date(conflict.on).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`, "bad");
+    const who = conflict.by === ME ? "you" : conflict.by;
+    back(form, `Not logged: ${who} already wrote to ${tenantName(tenantId)} on ${new Date(conflict.on).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`, "bad");
   }
 
   await db.insert(schema.contacts).values({ tenantId, by, on, note, createdAt: now() });
-  // Whoever sends the first reminder owns the follow-up, unless someone already does.
-  await db.insert(schema.owners).values({ tenantId, owner: by }).onConflictDoNothing();
-  back(form, `Logged: ${by} contacted ${tenantName(tenantId)}.`);
-}
-
-export async function claimTenant(form: FormData) {
-  const by = await currentUser();
-  const tenantId = String(form.get("tenantId"));
-  await db.insert(schema.owners)
-    .values({ tenantId, owner: by })
-    .onConflictDoUpdate({ target: schema.owners.tenantId, set: { owner: by } })
-  back(form, `${by} now owns ${tenantName(tenantId)}.`);
+  // Ownership doesn't move when someone writes: every tenant already has an owner (D7).
+  back(form, by === ME ? `Message to ${tenantName(tenantId)} opened in Gmail and logged.` : `Logged: ${by} wrote to ${tenantName(tenantId)}.`);
 }
 
 export async function resolvePayment(form: FormData) {
-  const by = await currentUser();
+  await ensureSchema();
+  const by = SHARED;
   const paymentId = String(form.get("paymentId"));
   const tenantId = String(form.get("tenantId") ?? "") || null;
   await db.insert(schema.paymentResolutions)
@@ -79,7 +68,8 @@ export async function resolvePayment(form: FormData) {
 }
 
 export async function reviewInvoice(form: FormData) {
-  const by = await currentUser();
+  await ensureSchema();
+  const by = SHARED;
   const invoiceId = String(form.get("invoiceId"));
   const verdict = String(form.get("verdict")) === "valid" ? "valid" : "duplicate";
   await db.insert(schema.invoiceReviews)

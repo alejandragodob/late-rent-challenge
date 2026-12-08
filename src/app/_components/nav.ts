@@ -1,17 +1,19 @@
-export type View = "mine" | "team";
-export type Section = "check" | "remind" | "follow" | "waiting" | "hold";
+/** Rent's screens: the dashboard, everyone you look after, and the ones who need something. */
+export type View = "overview" | "tenants" | "review";
 
-export const SECTIONS: { id: Section; label: string; hint: string }[] = [
-  { id: "check", label: "Check first", hint: "Money we couldn't place, and billing errors" },
-  { id: "remind", label: "First reminder", hint: "Late, nobody has written yet" },
-  { id: "follow", label: "Follow up", hint: "Written a week ago, still not paid" },
-  { id: "waiting", label: "Waiting", hint: "Contacted recently. Comes back by itself" },
-  { id: "hold", label: "On hold", hint: "Late, but a payment might be theirs" },
+/** What a tenant in Needs review needs. "all" shows every group, in this order. */
+export type Filter = "all" | "check" | "remind" | "follow" | "waiting";
+
+export const FILTERS: { id: Exclude<Filter, "all">; label: string; group: string; hint: string }[] = [
+  { id: "check", label: "Check", group: "Check before writing", hint: "A payment came in that might be theirs" },
+  { id: "remind", label: "Remind", group: "Send a first reminder", hint: "Late, and nobody has written yet" },
+  { id: "follow", label: "Follow up", group: "Follow up", hint: "Written a week ago, still not paid" },
+  { id: "waiting", label: "Waiting", group: "Waiting for them", hint: "Contacted recently. Comes back by itself" },
 ];
 
 export type Nav = {
   view: View;
-  section: Section;
+  filter: Filter;
   tenant?: string;
   payment?: string;
   invoice?: string;
@@ -22,14 +24,21 @@ export type Nav = {
 export function href(nav: Nav, patch: Partial<Nav> = {}): string {
   const next = { ...nav, ...patch };
   const p = new URLSearchParams();
-  p.set("view", next.view);
-  p.set("section", next.section);
-  if (next.tenant) p.set("t", next.tenant);
-  if (next.payment) p.set("p", next.payment);
-  if (next.invoice) p.set("i", next.invoice);
+  if (next.view !== "overview") {
+    p.set("view", next.view);
+    if (next.view === "review" && next.filter !== "all") p.set("f", next.filter);
+    if (next.tenant) p.set("t", next.tenant);
+    if (next.payment) p.set("p", next.payment);
+    if (next.invoice) p.set("i", next.invoice);
+  }
   if (next.asOf) p.set("asOf", next.asOf);
-  return `/?${p}`;
+  const q = p.toString();
+  return q ? `/?${q}` : "/";
 }
 
+/** Open one tenant (or payment, or invoice) in Needs review, from anywhere. */
+export const open = (nav: Nav, select: Pick<Nav, "tenant" | "payment" | "invoice">) =>
+  href(nav, { view: "review", filter: "all", tenant: undefined, payment: undefined, invoice: undefined, ...select });
+
 /** The query string to come back to after an action. */
-export const ret = (nav: Nav) => href(nav).slice(2);
+export const ret = (nav: Nav) => href(nav).replace(/^\/\??/, "");

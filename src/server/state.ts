@@ -3,11 +3,14 @@ import paymentsJson from "../../data/payments.json";
 import { db, ensureSchema, schema } from "@/db/client";
 import { latestBooking, reconcile } from "@/domain/reconcile";
 import { buildQueue, type Contact } from "@/domain/queue";
+import { defaultOwners } from "@/domain/advice";
 import type { Invoice, Payment } from "@/domain/types";
 
 export const invoices = invoicesJson as Invoice[];
 export const payments = paymentsJson as Payment[];
 export const TEAM = ["Sarah", "Jonas"] as const;
+/** Who is signed in. The demo is seen through Sarah's eyes; real accounts would set this from the session. */
+export const ME: (typeof TEAM)[number] = "Sarah";
 
 /** "Today" in the app. The data stops at the last bank booking; ?asOf= lets you move through time. */
 export function resolveAsOf(param?: string): string {
@@ -29,9 +32,10 @@ export async function loadQueue(asOf: string) {
     loadContacts(),
   ]);
   const invoiceReviews = reviews.map((r) => ({ invoiceId: r.invoiceId, verdict: r.verdict }));
-  const owners = new Map(ownerRows.map((o) => [o.tenantId, o.owner]));
-
   const rec = reconcile({ invoices, payments, resolutions, invoiceReviews, asOf });
+  // Everyone has an owner from day one (split by street); taking or handing over a tenant overrides it.
+  const owners = defaultOwners([...rec.tenants.values()], TEAM);
+  for (const o of ownerRows) owners.set(o.tenantId, o.owner);
   const queue = buildQueue({ rec, invoices, contacts, owners });
-  return { rec, queue };
+  return { rec, queue, owners };
 }

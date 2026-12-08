@@ -1,12 +1,14 @@
 import type { TenantLedger } from "./ledger";
 import type { Contact } from "./queue";
 import type { Reconciliation } from "./reconcile";
+import type { DuplicateCheck } from "./duplicates";
 import type { MatchMethod, Payment } from "./types";
 
 export type TimelineEvent =
   | { kind: "invoice"; date: string; id: string; period: string; amount: number }
   | { kind: "payment"; date: string; id: string; amount: number; reference: string; method: MatchMethod }
-  | { kind: "contact"; date: string; by: string; note: string | null };
+  | { kind: "contact"; date: string; by: string; note: string | null }
+  | { kind: "billing"; date: string; check: DuplicateCheck };
 
 export type TenantDetail = {
   ledger: TenantLedger;
@@ -48,10 +50,14 @@ export function tenantDetail(
     ...contacts
       .filter((c) => c.tenantId === tenantId && c.on <= rec.asOf)
       .map((c) => ({ kind: "contact" as const, date: c.on, by: c.by, note: c.note ?? null })),
+    // A second invoice for the same month, and what was decided about it.
+    ...rec.duplicateChecks
+      .filter((c) => c.invoice.tenant_id === tenantId && c.invoice.due_at <= rec.asOf)
+      .map((check) => ({ kind: "billing" as const, date: check.invoice.due_at, check })),
   ].sort((a, b) => b.date.localeCompare(a.date) || order(a) - order(b));
 
   return { ledger, timeline };
 }
 
-// Same day: show the contact first, then the payment, then the invoice.
-const order = (e: TimelineEvent) => ({ contact: 0, payment: 1, invoice: 2 })[e.kind];
+// Same day: show the contact first, then the payment, then the invoice, then any billing correction.
+const order = (e: TimelineEvent) => ({ contact: 0, payment: 1, invoice: 2, billing: 3 })[e.kind];

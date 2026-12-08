@@ -1,5 +1,6 @@
 import { addDays, daysBetween, type TenantLedger } from "./ledger";
 import type { Reconciliation } from "./reconcile";
+import type { DuplicateCheck } from "./duplicates";
 import type { Invoice, Match, Payment, Tenant, Unmatched } from "./types";
 
 export type Contact = { tenantId: string; by: string; on: string; note?: string | null };
@@ -28,7 +29,10 @@ export type ChaseRow = {
 export type Queue = {
   asOf: string;
   checkPayments: PaymentCheck[];
-  checkInvoices: { invoice: Invoice; duplicateOf: Invoice }[];
+  /** Second invoices the evidence can't settle: a person decides. */
+  checkInvoices: DuplicateCheck[];
+  /** Second invoices already settled (by the evidence or by a person), shown so anyone can see why. */
+  settledInvoices: DuplicateCheck[];
   firstReminder: ChaseRow[];
   followUp: ChaseRow[];
   waiting: ChaseRow[];
@@ -81,7 +85,6 @@ export function buildQueue(opts: {
   rules?: Rules;
 }): Queue {
   const { rec, invoices, contacts, owners, rules = DEFAULT_RULES } = opts;
-  const invoiceById = new Map(invoices.map((i) => [i.id, i]));
 
   // Only payments that could explain somebody's debt are worth a person's time now.
   const relevant = new Map<string, Unmatched>();
@@ -90,15 +93,14 @@ export function buildQueue(opts: {
     .map((u) => ({ payment: u.payment, reason: u.reason, suggestions: suggest(u, rec) }))
     .sort((a, b) => b.payment.booked_at.localeCompare(a.payment.booked_at));
 
-  const checkInvoices = [...rec.suspectedDuplicates].map(([id, keptId]) => ({
-    invoice: invoiceById.get(id)!,
-    duplicateOf: invoiceById.get(keptId)!,
-  }));
+  const checkInvoices = rec.duplicateChecks.filter((c) => c.verdict === "unsure");
+  const settledInvoices = rec.duplicateChecks.filter((c) => c.verdict !== "unsure");
 
   const queue: Queue = {
     asOf: rec.asOf,
     checkPayments,
     checkInvoices,
+    settledInvoices,
     firstReminder: [],
     followUp: [],
     waiting: [],

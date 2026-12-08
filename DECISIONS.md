@@ -75,10 +75,18 @@ When money arrives, the tenant disappears from every list.
 Logging a contact is refused if anyone contacted that tenant in the last 7 days, checked at the moment of writing. If Sarah and Jonas both have the page open, the second click fails with "Sarah already contacted X on …". There's a test for exactly the incident in her message.
 
 **D7. One owner per tenant.**
-Whoever sends the first reminder owns that tenant (or clicks *Take it*). Only the owner can log contacts. Chronic late payers get one consistent person instead of a weekly coin flip.
+Every tenant has an owner from day one: Rumli splits tenants between Sarah and Jonas by street, so one person knows a building and its people, and the load is even. Writing to a tenant doesn't change the owner. Your lists show only your tenants: a colleague's tenants are their work, and showing them would just be noise. Chronic late payers get one consistent person instead of a weekly coin flip. (The split by street is a stand-in: in Rumli, properties already have a manager, and reassigning would live there, not in this screen.)
 
-**D8. Suspected duplicate invoices aren't debt until confirmed.**
-A second invoice for the same tenant and month is shown under *Possible billing errors* and left out of the balance. A billing mistake shouldn't become a reminder.
+**D11. One page for everyone, no "who are you" mode.**
+Sarah asked for a page "so Jonas sees it too". So Sarah and Jonas see the same facts: who wrote to whom, when, and what was said. The demo is seen as Sarah, signed in (her photo top right), with no switch: the page speaks to her (*My tenants*, *Your day*, *Send message*, "You wrote on 13 Oct") and names Jonas where it's him. Sending a message records who sent it, so Jonas sees "Sarah wrote". Checks (whose payment is this, is this invoice a duplicate) are shared work and are recorded without a name. Real accounts would set who's signed in; nothing else changes.
+
+**D8. The platform decides duplicate vs real invoice; a person only when it's unclear.**
+A second invoice for the same tenant and month is judged on the evidence (`src/domain/duplicates.ts`):
+- Different amount, or the tenant paid it by its own invoice number → **real**, counted as debt.
+- Same amount, issued the same day, and it's the tenant's usual rent → **duplicate**, cancelled, never debt.
+- Anything else (e.g. same amount but issued another day, which could be a correction) → **unclear**: left out of the balance and put under *Check* in Needs review until someone decides. A billing mistake shouldn't become a reminder.
+
+Every verdict shows its reasons, and a person can overrule it in one click. Settled ones are listed under *Handled by Rumli* and in the tenant's history. On the real data, Lars Kowalski's INV-0618 is a copy of INV-0617 (same 13,900, same day, he paid INV-0617 by number), so it's cancelled automatically and nobody has to look at it.
 
 **D9. Small rules are constants, for now.**
 Grace period 5 days, follow-up after 7 days. These are guesses, and they're questions for Sarah (see 6).
@@ -86,12 +94,12 @@ Grace period 5 days, follow-up after 7 days. These are guesses, and they're ques
 **D10. Stack.**
 Next.js 15 (server components + server actions), TypeScript, SQLite with Drizzle (through libsql, which installs without a compiler, so `npm install` just works), Vitest. It's close to Rumli's stack, and moving to Postgres is a driver change. All the logic lives in `src/domain/` as plain functions with no framework, so it's easy to test and easy to move.
 
-**Out of scope, on purpose:** real auth (a "you are Sarah/Jonas" picker), sending emails from the app, bank integration, late fees and formal reminder letters, owner reporting, editing rules in the UI.
+**Out of scope, on purpose:** real accounts and auth (see D11), sending emails from the app, bank integration, late fees and formal reminder letters, owner reporting, editing rules in the UI.
 
 ## 5. Trade-offs I'm aware of
 
 - **On hold can be over-cautious.** An empty-reference 10,200 kr payment puts every tenant at 10,200 who owes money on hold. I chose a false "wait" over a false "you owe us".
-- **"Today" is the last bank booking**, not the clock, because the data ends on 2026-10-13. There's a date picker to move through time and see follow-ups come back.
+- **"Today" is the last bank booking**, not the clock, because the data ends on 2026-10-13. The page presents that day as today, like a live tool ("Today, Tuesday 13 October", "Bank synced"), with no date picker on screen. To see follow-ups come back, add `?asOf=2026-10-21` to the URL.
 - **Elimination by balance (D2.4) is an inference.** It's only used when a name already narrows it to a few tenants, and the match is labeled so it can be audited.
 - **No undo** for decisions yet. They're upserts, so a wrong decision can be overwritten, but there's no history view.
 
@@ -132,18 +140,25 @@ I worked with Claude throughout: exploring the data (finding the free-text refer
 
 ## 9. Redesign (branch `redesign`, after the 2-hour challenge)
 
-The first version answered "what should I do today?" with one long page of tables. The redesign keeps all the logic and tests and changes only `src/app/`:
+The first version answered "what should I do today?" with one long page of tables. The redesign keeps the queue logic and its tests; new logic (duplicate verdicts, the overview numbers) went into `src/domain/` with tests.
 
-- **Inbox layout:** sections on the left, a list in the middle, one tenant or payment on the right. Sarah works through one item at a time with everything she needs on one screen: what's owed, a 12-month on-time/late strip, the history of invoices, payments (and *how* each was matched) and contacts.
-- **My day vs whole team:** "My day" shows my tenants plus unowned ones. Checks and holds are shared work, so everyone sees them.
-- **On hold explains itself:** the reason ("8,500 kr on 7 Apr, `husleje`, fits 10 tenants") sits where you'd otherwise write, with a one-click "It's Noah's".
-- **Every screen is a URL** (`?view=&section=&t=`), rendered on the server. No client state, back button works, a screen can be shared in Slack.
+- **Two screens: Overview, then Needs review.** Rent opens on an **Overview**: how much of this month's rent is in (collected vs. billed, and the 100 units split into paid on time / paid late / not paid), what's owed right now and by how many tenants, *What needs you today* (how many tenants to check, remind, follow up, or wait for), who owes the most, the last 12 months, and this week's payments from the bank with how each was matched. Every number links to the tenants behind it. **Needs review** is the work, organised **by tenant**: one row per tenant, grouped by what they need (*Check before writing*, *Send a first reminder*, *Follow up*, *Waiting for them*), with chips to narrow it to one kind of work. Payments we couldn't place sit under *Check*, because one decision there can release several tenants. A tenant opens on the right with everything needed to act.
+- **Why not sections first:** the first redesign put the queue's five sections in the sidebar. That's the system's model, not Sarah's. She thinks "how is rent going?" and then "who do I need to deal with?", so the sidebar now holds those two questions, and the queue states became groups inside the tenant list.
+- **Your tenants, and what needs you:** the sidebar has *My tenants* (everyone you look after: needs attention, waiting, a few days late, paid up) and right below it *Needs attention*, which opens straight on the first tenant to deal with. The Overview's *Your day* counts only your own work; its totals (collected, owed, who owes most) stay portfolio-wide. Unplaced payments are shared work, so they're in everyone's list.
+- **Rumli says what it thinks first** (`advice.ts`). On hold, it reads the unplaced payments against everyone they could be from. If one points at this tenant alone (Louise: "husleje hansen", the exact amount, and she's paid like this before), it says "most likely Louise's", preselects it, and one click confirms. If the bank data can't tell (Noah's five 8,500 DKK "husleje" payments fit Alma just as well), it says so in one sentence, names who else it could be, and the main action becomes **asking Noah**, with the question already written. If the payment fits someone else better, it says "probably not Clara's" and sends you to place the payment. Picking a payment yourself is still there, folded away. Reasons that every payment shares aren't repeated on each row.
+- **Escalation hint:** from 3 unpaid months the reminder card says another friendly reminder may not be enough, and suggests a call or a formal demand (Piotr, 4 months).
+- **Where it lives in Rumli:** Rumli runs the management itself ("vi opkræver huslejen, afstemmer indbetalingerne og følger op på restancer", rumli.com), so this is a tool for Rumli's own property managers. It sits in the platform under **Rent** (*Overview*, *Needs review*), next to *Invoices* and *Bank reconciliation*, shown with a left rail of Rumli's areas (Overview, Properties, Tenants, Rent, Maintenance, Documents, Messages). Only Rent's Overview and Needs review are built. Each tenant also shows **what the owner sees** in their Rumli overview ("Following up · We're following up on the remaining payment"), so the team can see how their work reaches the owner.
+- **Send message, through Gmail:** the message comes prefilled with the tenant's real numbers ("your rent for July, August, September and October, 44.000 DKK"), different for a first reminder, a follow-up, or asking about a payment. *Send message* opens it as a Gmail draft (to, subject, the text as edited) and logs it in the same click, so nobody forgets to tick it. The challenge data has no e-mail addresses, so the demo uses `firstname.lastname@example.com` (a reserved domain: nothing reaches a real person). Each tenant has a *Messages* thread with the sender's photo, name, date and the exact message.
+- **Real faces:** every tenant, and Sarah and Jonas, has a photo, so rows are recognisable at a glance. They're stand-in portraits from Unsplash (free licence, listed in `public/photos/CREDITS.txt`), not part of the challenge data. An unplaced transfer shows a "?" because we don't know who sent it.
+- **Less copy:** explanations that repeat what the screen already shows were cut. Each card says one thing and offers one main action.
+- **Rumli's look:** dark surfaces, soft status pills and large DKK figures, following Rumli's own product screens. Chart colours are deeper steps of the same mint / sand / coral, checked for colour-blind separation on the dark background, always with a legend.
+- **Every screen is a URL** (`?view=review&f=remind&t=T014`), rendered on the server. No client state, back button works, a screen can be shared in Slack.
 - Tailwind + shadcn/ui-style components, matching Rumli's frontend stack.
 
 ## 10. What I'd do next
 
 1. **Talk to Sarah** with the questions above, then tune the grace and follow-up rules.
-2. **Send the reminder from the queue** with a template (Danish/English), logged automatically. Removes the "I forgot to tick it" failure.
+2. **Send through the Gmail API.** Today *Send message* opens a Gmail draft and logs it. With Rumli's Google Workspace connected (OAuth), it would send directly, in Danish or English, and tenant replies could land in the same thread.
 3. **Fix references at the source:** an FI-kort (+71) code on every invoice, or Betalingsservice, starting with the ~15 tenants who type names. This removes most of section 1 of the queue.
 4. **Escalation path** for tenants 30+ days or 2+ months behind (Piotr): a different action than "another email".
 5. **Bank feed** instead of a weekly export, so the queue is right every morning.
