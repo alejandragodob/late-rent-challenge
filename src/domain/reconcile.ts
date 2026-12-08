@@ -1,0 +1,98 @@
+import { addDays, buildLedgers, PREPAY_WINDOW_DAYS, type TenantLedger } from "./ledger";
+import { findSuspectedDuplicates, matchPayments, tenantsFrom } from "./matching";
+import type { Invoice, InvoiceReview, Match, Payment, PaymentResolution, Tenant, Unmatched } from "./types";
+
+export type Reconciliation = {
+  asOf: string;
+  tenants: Map<string, Tenant>;
+  matches: Match[];
+  unmatched: Unmatched[];
+  ignored: string[];
+  /** Suspected duplicate invoice id -> the invoice it duplicates. Excludes ones a person marked valid. */
+  suspectedDuplicates: Map<string, string>;
+  ledgers: TenantLedger[];
+};
+
+/** The latest bank booking: the freshest moment we actually know about. */
+export function latestBooking(payments: Payment[]): string {
+  return payments.reduce((max, p) => (p.booked_at > max ? p.booked_at : max), "0000-00-00");
+}
+
+/**
+ * Would this tenant still have unpaid invoices around the time of this payment, without it?
+ * If not, they had no reason to send it, so they're not the sender.
+ */
+function neededMoneyAround(
+  tenantId: string,
+  payment: Payment,
+  invoices: Invoice[],
+  payments: Map<string, Payment>,
+  matches: Match[],
+  excluded: Set<string>,
+): boolean {
+  const horizon = addDays(payment.booked_at, PREPAY_WINDOW_DAYS);
+  const due = invoices
+    .filter((i) => i.tenant_id === tenantId && !excluded.has(i.id) && i.due_at <= horizon)
+    .reduce((s, i) => s + i.amount, 0);
+  const paid = matches
+    .filter((m) => m.tenantId === tenantId)
+    .reduce((s, m) => s + (payments.get(m.paymentId)?.amount ?? 0), 0);
+  return paid < due;
+}
+
+export function reconcile(input: {
+  invoices: Invoice[];
+  payments: Payment[];
+  resolutions?: PaymentResolution[];
+  invoiceReviews?: InvoiceReview[];
+  asOf?: string;
+}): Reconciliation {
+  const { invoices, payments, resolutions = [], invoiceReviews = [] } = input;
+  const asOf = input.asOf ?? latestBooking(payments);
+  const tenants = tenantsFrom(invoices);
+  const paymentById = new Map(payments.map((p) => [p.id, p]));
+
+  const reviewed = new Map(invoiceReviews.map((r) => [r.invoiceId, r.verdict]));
+  const suspectedDuplicates = new Map(
+    [...findSuspectedDuplicates(invoices, payments)].filter(([id]) => reviewed.get(id) !== "valid"),
+  );
+  const excluded = new Set(suspectedDuplicates.keys());
+
+  const { matches, unmatched, ignored } = matchPayments(invoices, payments, resolutions);
+
+  // Second pass, only for names that fit several tenants: drop candidates who were fully paid
+  // without this payment. Repeat, since each new match can settle another payment.
+  let remaining = unmatched;
+  for (let changed = true; changed; ) {
+    changed = false;
+    const next: Unmatched[] = [];
+    for (const u of remaining) {
+      if (u.reason !== "ambiguous_name") {
+        next.push(u);
+        continue;
+      }
+      const needy = u.candidates.filter((t) =>
+        neededMoneyAround(t, u.payment, invoices, paymentById, matches, excluded),
+      );
+      if (needy.length === 1) {
+        matches.push({ paymentId: u.payment.id, tenantId: needy[0], method: "name_balance" });
+        changed = true;
+      } else {
+        next.push(needy.length > 1 ? { ...u, candidates: needy } : u);
+      }
+    }
+    remaining = next;
+  }
+
+  const ledgers = buildLedgers({
+    tenants,
+    invoices,
+    payments,
+    matches,
+    unmatched: remaining,
+    excludedInvoices: excluded,
+    asOf,
+  });
+
+  return { asOf, tenants, matches, unmatched: remaining, ignored, suspectedDuplicates, ledgers };
+}
