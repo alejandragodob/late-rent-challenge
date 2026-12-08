@@ -1,121 +1,140 @@
 # DECISIONS.md — Late rent
 
-> Status: **draft**. Decisions marked *Proposed* get confirmed or changed while building.
+## TL;DR
+
+Sarah asked for **a list of late tenants with a tick box**. I built **a shared action queue** instead, for two reasons:
+
+1. Her story has two failures, and the tick box fixes only one of them. The tenant who complained **had already paid**. The weekly list was wrong before anyone split it. A shared tick on a wrong list just lets two people send the wrong email faster.
+2. A tick box has no lifecycle. When does it reset? Who ticked it, and when? A queue answers that: each tenant is in exactly one place (*check first*, *first reminder*, *follow up*, *waiting*, *on hold*), and moves on by itself when time passes or money arrives.
+
+The page answers one question: **what should I do today, and is it safe to do?**
 
 ## 1. What Sarah asked vs. what went wrong
 
-Sarah asked for: *a page with the late tenants where I can tick the ones I've emailed, so Jonas sees it too.*
-
-Her message describes **two** failures:
-
-| Failure | Cause | Fixed by her ask? |
-|---|---|---|
-| She and Jonas emailed the same tenant two days apart | No shared record of who contacted whom | Yes |
-| That tenant had **already paid** | The weekly "who hasn't paid" list was wrong | **No** |
-
-A shared tick box on top of a wrong list just lets two people send the wrong email faster. The second failure is the one that hurt the tenant relationship, so **I treat correctness of the list as the core of the feature, and the shared tick as the smaller part.**
+| Failure in her message | Cause | Fixed by her ask? | Fixed here by |
+|---|---|---|---|
+| She and Jonas emailed the same tenant two days apart | No shared record of who contacted whom | Yes | Contact log + owner per tenant + a server-side check that refuses a second contact within 7 days |
+| That tenant **had already paid** | Payments with free-text references weren't matched to her | **No** | Matching engine + an *on hold* state for anyone who might have paid |
 
 ## 2. What the data says
 
-1,201 invoices and 1,256 payments for 100 tenants, Nov 2025 – Oct 2026. Last bank booking: **2026-10-13**.
+1,201 invoices and 1,256 payments for 100 tenants, Nov 2025 – Oct 2026. Last bank booking **2026-10-13**, which the app uses as "today".
 
-- **89% of payments are easy.** 1,117 carry the exact invoice ID as reference.
-- **11% are free text** (139 payments): `Kasper`, `Karen Nowak`, `husleje schmidt`, `2026-02 rent`, `rent`, or empty (8).
-  - 73 can be matched uniquely by name + amount.
-  - 12 match a name, but more than one tenant fits (7 Magnuses, 6 Andersens, 13 tenants pay exactly 10,200).
-  - 52 have no name at all, so only the amount is usable, and that is ambiguous.
-  - 2 match no tenant's rent at all (3,600 = half of a 7,200 rent).
-- **Split payments:** 7 tenants pay every month in two halves. 14 invoices have only half paid.
-- **Duplicate invoice:** Lars Kowalski (T052) has two invoices for March 2026 (INV-0617, INV-0618) and paid one. A naive tool flags him late forever.
-- **Lateness is concentrated, not random:** 22 tenants account for every late payment, each late 8+ months out of 12. 78 tenants were never late.
-- Late payments usually land **5–10 days after the due date**, which is right around Sarah's Monday run.
-- Some tenants pay before the invoice is issued (prepayment).
+- **89% of payments are easy:** 1,117 have the invoice ID in the reference.
+- **11% are free text** (139): `Kasper`, `husleje schmidt`, `2026-02 rent`, `rent`, or empty.
+  - 73 name exactly one tenant → matched.
+  - 6 name several tenants, but only one of them was missing money → matched (e.g. `husleje sørensen`: Magnus Sørensen had paid every invoice by ID, so it's Piotr's).
+  - 60 can't be placed safely: no name, or a name that fits two tenants who both owe (Louise and Laura Hansen both pay 7,900).
+- Of those 60, only **17 matter today**: they could explain the debt of **25 tenants**, who are put on hold until someone checks.
+- **Split payments:** 7 tenants pay every month in two halves. Sometimes the second half never comes.
+- **Billing error:** Lars Kowalski has two invoices for March 2026 (INV-0617/0618) and paid one.
+- **Lateness is concentrated:** 22 tenants account for all late payments, each late 8+ months out of 12. 78 were never late.
+- Piotr Sørensen is **4 months behind** (44,000 kr). The weekly list wouldn't show that this is a different kind of problem from "12 days late".
 
 ## 3. Hypotheses behind the ask, challenged
 
-| # | Hypothesis implied by the ask | Challenge | Verdict |
+| # | Hypothesis implied by the ask | What I found | Verdict |
 |---|---|---|---|
-| H1 | The problem is coordination | The angry tenant had paid. The list was wrong before anyone split it. | **Partly false.** Accuracy comes first. |
-| H2 | "Late" = invoice with no payment found | 11% of payments have free-text references, and splits/duplicates exist. Many "unpaid" invoices are actually paid. | **False.** Needs a matcher + a human check for what it can't match. |
-| H3 | The tool can always decide who is late | 64 payments can't be matched safely by machine. Guessing reproduces Sarah's bug. | **False.** Add a third state: *needs check*. |
-| H4 | A tick per tenant is enough | A tick has no lifecycle: when does it reset? Next month? When they pay? And it says nothing about *when* or *who*. | **Weak.** Use a contact log (who, when, note) tied to the current overdue balance. |
-| H5 | A list rebuilt every Monday is fine | Payments arrive daily, mostly 5–10 days late. A Monday snapshot can be days stale by Wednesday, and that's how false reminders happen. | **Weak.** Status is computed live from the latest bank data, with a visible "as of" date. |
-| H6 | Splitting the list each week is the right way to share work | The same ~22 tenants are late every month. A weekly split gives each tenant a different person each time. | **Weak.** Stable owner per tenant (assign once), with the tick as a fallback. |
-| H7 | Late tenants are random | 22 chronic late payers, 78 never late. | **False.** The job is managing ~22 relationships plus resolving unmatched payments. |
-| H8 | A human has to write each email | Competitors send templated reminders on a schedule and log them automatically. | **Out of scope for 2h**, but the obvious next step. |
-| H9 | The fix belongs in this page | Root cause is free-text references. Danish FI-kort (+71) or Betalingsservice put a machine-readable ID on every payment. | **True for 2h, false long term.** Fix it at the source. |
+| H1 | The problem is coordination | The angry tenant had paid. Accuracy failed first. | Partly false |
+| H2 | "Late" = invoice with no payment found | 11% of payments have free-text references, plus splits and duplicates | False, needs a matcher |
+| H3 | Software can always tell who paid | 60 payments can't be placed without guessing | False, a human confirms |
+| H4 | A tick per tenant is enough | No reset, no who/when | Replaced by a contact log |
+| H5 | A list rebuilt each Monday is fine | Late money arrives daily, mostly 5–10 days after the due date | Recomputed on every page load |
+| H6 | Split the list between Sarah and Jonas each week | The same ~22 tenants are late every month | One owner per tenant |
+| H7 | Late tenants are random | 22 chronic, 78 never late | History shown on every row |
+| H8 | The real fix is this page | Root cause is free-text references | True for 2h. Long term: FI-kort / Betalingsservice |
 
 ## 4. Decisions
 
-### D1. Build a ledger, not a list — *Proposed*
-For each tenant: `owed = Σ invoices due − Σ allocated payments`. The late list is a *view* of that, computed on request, never stored. That way it can't go stale.
+**D1. Recompute everything, store only human decisions.**
+Balances, states and the queue are derived from invoices + payments on every request. The database stores only what people decided: contacts, owners, "this payment is X's", "this invoice is a duplicate". Nothing can go stale, and re-importing the bank export just works.
 
-### D2. Matching in tiers, never guess — *Proposed*
-1. Reference contains a known invoice ID → match.
-2. Reference names a tenant (name tokens) **and** amount fits their rent → match, if exactly one tenant fits.
-3. Amount-only or ambiguous name → **suggest** candidates, don't match.
-4. Nothing fits → unmatched.
+**D2. Match in tiers. Never guess from the amount alone.**
+1. A person's decision.
+2. Invoice ID in the reference.
+3. A name that fits exactly one tenant (amount ≤ their rent).
+4. A name that fits several tenants, but only one of them was missing money at the time.
 
-Every match records *how* it was made (`exact`, `name+amount`, `manual`) so a person can check it.
+Everything else stays unmatched with ranked suggestions. Each match records *how* it was made. Guessing from the amount alone is how you chase a tenant who paid. There are 13 tenants at 10,200 kr.
 
-### D3. Three states, not two — *Proposed*
-- **Late** — overdue balance and no unmatched payment could plausibly be theirs. Safe to email.
-- **Needs check** — overdue, **but** an unmatched payment could be theirs. Don't email until someone confirms.
-- **OK / partly paid** — show the remaining amount for partial payments.
+**D3. Money pays the oldest debt first.**
+Payments go to the tenant's oldest open invoice, whatever month the reference names. This handles split payments, catch-up payments and prepayments without special cases, and it's how most people think about debt.
 
-This is the state that would have prevented "she'd already paid".
+**D4. "On hold" beats "late" when in doubt.**
+If an unplaced payment *could* be a tenant's, they're not in any reminder list until someone resolves it. That's the state that prevents "she'd already paid". The cost: 25 tenants wait behind 17 checks. Each check takes seconds, and one check often releases several tenants.
 
-### D4. Contact log instead of a checkbox — *Proposed*
-"Mark as emailed" writes `{tenant, who, when, note}`. The row shows *"Jonas emailed 3 days ago"*. A new contact is warned against within N days of the last one. History is kept for when it escalates.
+**D5. A queue, not a list.**
+- *Check first*: unplaced payments, suspected duplicate invoices.
+- *First reminder*: more than 5 days late, not contacted since the debt started.
+- *Follow up*: contacted 7+ days ago, still not paid.
+- *Waiting*: contacted recently; comes back by itself.
 
-### D5. "Today" = last bank booking — *Proposed*
-The data ends 2026-10-13. Default "as of" date = latest bank booking. The page always shows it, so nobody acts on old data without knowing.
+When money arrives, the tenant disappears from every list.
 
-### D6. Flag suspicious invoices — *Proposed*
-Two invoices for the same tenant and period are flagged as a *possible duplicate* and kept out of the late amount until someone confirms. Billing errors shouldn't turn into reminders.
+**D6. Double contact is prevented on the server, not just hidden in the UI.**
+Logging a contact is refused if anyone contacted that tenant in the last 7 days, checked at the moment of writing. If Sarah and Jonas both have the page open, the second click fails with "Sarah already contacted X on …". There's a test for exactly the incident in her message.
 
-### D7. Stack — *Proposed*
-TypeScript, Next.js, SQLite via Drizzle. Close to Rumli's stack (Next.js / Drizzle / Postgres), and runs with one command. Postgres in production is a config change.
+**D7. One owner per tenant.**
+Whoever sends the first reminder owns that tenant (or clicks *Take it*). Only the owner can log contacts. Chronic late payers get one consistent person instead of a weekly coin flip.
 
-### D8. Out of scope (deliberately)
-Auth (a "who are you" picker for Sarah/Jonas), sending emails, bank integration, late fees/reminder letters, owner reporting.
+**D8. Suspected duplicate invoices aren't debt until confirmed.**
+A second invoice for the same tenant and month is shown under *Possible billing errors* and left out of the balance. A billing mistake shouldn't become a reminder.
 
-## 5. Questions I'd ask Sarah
+**D9. Small rules are constants, for now.**
+Grace period 5 days, follow-up after 7 days. These are guesses, and they're questions for Sarah (see 6).
+
+**D10. Stack.**
+Next.js 15 (server components + server actions), TypeScript, SQLite with Drizzle, Vitest. It's close to Rumli's stack, and moving to Postgres is a driver change. All the logic lives in `src/domain/` as plain functions with no framework, so it's easy to test and easy to move.
+
+**Out of scope, on purpose:** real auth (a "you are Sarah/Jonas" picker), sending emails from the app, bank integration, late fees and formal reminder letters, owner reporting, editing rules in the UI.
+
+## 5. Trade-offs I'm aware of
+
+- **On hold can be over-cautious.** An empty-reference 10,200 kr payment puts every tenant at 10,200 who owes money on hold. I chose a false "wait" over a false "you owe us".
+- **"Today" is the last bank booking**, not the clock, because the data ends on 2026-10-13. There's a date picker to move through time and see follow-ups come back.
+- **Elimination by balance (D2.4) is an inference.** It's only used when a name already narrows it to a few tenants, and the match is labeled so it can be audited.
+- **No undo** for decisions yet. They're upserts, so a wrong decision can be overwritten, but there's no history view.
+
+## 6. Questions I'd ask Sarah
 
 **What "late" means**
-1. When do you start chasing: the day after the due date, or after a grace period?
-2. The tenants who pay in two halves: is that an agreement? Should the first half count as "on track"?
-3. Lars has two March invoices. Is one a mistake? Who fixes billing errors?
+1. When do you start chasing: the day after the due date, or after a grace period? (I guessed 5 days.)
+2. The tenants who pay in halves: is that an agreement? Should the first half count as "on track"?
+3. Lars has two March invoices. Is one a mistake, and who fixes billing errors?
 
-**How you work today**
+**How you work**
 
-4. When you can't tell who a payment is from, what do you do?
-5. What happens after the first email? A second one, a formal reminder, a call? After how long?
-6. Would a fixed owner per tenant work for you and Jonas, instead of splitting the list weekly?
-7. Where do you send emails from, and would you want the tool to send them?
+4. When you can't tell who a payment is from, what do you do today?
+5. What happens after the first email? A second one, a formal reminder, a call? After how long? (I guessed 7 days.)
+6. Would a fixed owner per tenant work for you and Jonas?
+7. Where do you send emails from? Would you want the app to send them?
 
 **Data and success**
 
-8. Which bank, and what format is the export? Could we connect to it directly?
-9. Do you offer FI-kort or Betalingsservice? Could the ~15 tenants who type names be moved to it?
+8. Which bank and export format? Could we connect directly?
+9. Do you offer FI-kort or Betalingsservice? The ~15 tenants who type names could be moved to it.
 10. What would make next Monday a success: no false reminders, no double emails, time saved?
 
-## 6. Benchmark: how others solve it
+## 7. Benchmark
 
-| Product | What it does | Lesson for us |
+| Product | What it does | What I took from it |
 |---|---|---|
-| AppFolio Bank Feed | Auto-matches most bank transactions; suggests matches for the rest | Auto-match the easy cases, show suggestions for the rest |
-| Street (UK) | Live arrears dashboard; rent allocated by reference; reminders sent from the table and logged | The list and the action live together; every chase is recorded |
-| Arthur Online (UK) | Automated late-rent emails at 7 / 14 / 21 days, can be turned off per tenancy | Escalation is a schedule, not a weekly manual pass |
-| Console Cloud / Reapit (AU) | Arrears workflow built around "manage by exception" | Humans only see the outliers |
-| Chaser (Xero app) | Stops chasing on payment; can pause on "promise to pay"; warns that batch-synced data causes false reminders | Freshness of payment data is a correctness issue |
-| Dinero, eindom, Boligflow (DK) | FI-kort codes and Betalingsservice for rent, so payments arrive with a machine-readable ID | Prevent the matching problem at the source |
-| BoligPortal (DK) | Rent via bank transfer, but says it can't verify if the tenant paid | Shows the gap: bank transfer without reconciliation |
+| AppFolio Bank Feed | Auto-matches most bank transactions, suggests matches for the rest | Auto-match the sure cases, rank suggestions for the rest |
+| Street (UK) | Arrears dashboard; rent allocated by reference; reminders sent from the table and logged | The list and the action live together, and every chase is recorded |
+| Arthur Online (UK) | Automated late-rent emails at 7/14/21 days | Escalation is a schedule, not a weekly manual pass |
+| Console Cloud / Reapit (AU) | Arrears workflow, "manage by exception" | Humans only see the outliers |
+| Chaser (Xero) | Stops chasing on payment; warns that stale payment data causes false reminders | Freshness of payment data is a correctness issue |
+| Dinero, eindom, Boligflow (DK) | FI-kort codes / Betalingsservice for rent | Prevent the matching problem at the source |
 
-**What I take from them:** match automatically and queue exceptions, chase from the list and log it automatically, stop the moment money arrives, and remove free-text references at the source.
+## 8. How I used AI
 
-## 7. How I used AI
-*(to fill in at the end)*
+I worked with Claude throughout: exploring the data (finding the free-text references, the duplicate invoice, the chronic late payers), challenging Sarah's ask, scaffolding the code and writing tests. The product decisions above are mine. I used AI to find the evidence for them and to move fast on the code. Every number in this file comes from running code on the data, not from reading it.
 
-## 8. What I'd do next
-*(to fill in at the end)*
+## 9. What I'd do next
+
+1. **Talk to Sarah** with the questions above, then tune the grace and follow-up rules.
+2. **Send the reminder from the queue** with a template (Danish/English), logged automatically. Removes the "I forgot to tick it" failure.
+3. **Fix references at the source:** an FI-kort (+71) code on every invoice, or Betalingsservice, starting with the ~15 tenants who type names. This removes most of section 1 of the queue.
+4. **Escalation path** for tenants 30+ days or 2+ months behind (Piotr): a different action than "another email".
+5. **Bank feed** instead of a weekly export, so the queue is right every morning.
+6. **Postgres + real auth**, with an audit history of decisions.
