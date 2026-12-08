@@ -18,22 +18,24 @@ export type TenantLedger = {
   possiblePayments: Unmatched[];
   /** Of the invoices due so far, how many were settled after their due date (or not at all). */
   history: { late: number; of: number };
+  /** Every invoice due so far, oldest first, with the day it was fully paid (null = still open). */
+  months: MonthRecord[];
 };
 
+export type MonthRecord = { invoice: Invoice; settledOn: string | null; onTime: boolean };
+
 /** Replay payments in date order to see when each invoice was fully paid. */
-function lateHistory(due: Invoice[], paidOn: { date: string; amount: number }[]): { late: number; of: number } {
+function replay(due: Invoice[], paidOn: { date: string; amount: number }[]): MonthRecord[] {
   const sorted = [...paidOn].sort((a, b) => a.date.localeCompare(b.date));
   let cumulativePaid = 0;
   let i = 0;
   let cumulativeDue = 0;
-  let late = 0;
-  for (const inv of due) {
-    cumulativeDue += inv.amount;
+  return due.map((invoice) => {
+    cumulativeDue += invoice.amount;
     while (i < sorted.length && cumulativePaid < cumulativeDue) cumulativePaid += sorted[i++].amount;
-    const settledOn = cumulativePaid >= cumulativeDue ? sorted[i - 1]?.date : undefined;
-    if (!settledOn || settledOn > inv.due_at) late++;
-  }
-  return { late, of: due.length };
+    const settledOn = cumulativePaid >= cumulativeDue ? (sorted[i - 1]?.date ?? null) : null;
+    return { invoice, settledOn, onTime: !!settledOn && settledOn <= invoice.due_at };
+  });
 }
 
 /** Tenants pay up to about a month before the due date. */
@@ -105,6 +107,8 @@ export function buildLedgers(opts: {
           )
         : [];
 
+    const months = replay(due, paidOn.get(tenant.id) ?? []);
+
     ledgers.push({
       tenant,
       overdue,
@@ -114,7 +118,8 @@ export function buildLedgers(opts: {
       partlyPaid: !!oldest && oldest.remaining < oldest.invoice.amount,
       status: overdue === 0 ? "ok" : possiblePayments.length ? "needs_check" : "late",
       possiblePayments,
-      history: lateHistory(due, paidOn.get(tenant.id) ?? []),
+      history: { late: months.filter((m) => !m.onTime).length, of: months.length },
+      months,
     });
   }
   return ledgers;

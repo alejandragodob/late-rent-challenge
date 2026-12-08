@@ -230,3 +230,26 @@ describe("contactConflict", () => {
     expect(contactConflict("T1", "2026-09-17", contacts)).toBeNull();
   });
 });
+
+import { tenantDetail } from "./tenant";
+
+describe("tenantDetail", () => {
+  it("shows each month as on time, late or open, and a newest-first timeline", () => {
+    const invoices = [ida("2026-07"), ida("2026-08"), ida("2026-09")];
+    const payments = [pay("P1", "2026-06-28", 8900, "Ida"), pay("P2", "2026-08-10", 8900, "Ida")];
+    const rec = reconcile({ invoices, payments, asOf: "2026-09-20" });
+    const contacts: Contact[] = [{ tenantId: "T1", by: "Sarah", on: "2026-09-15", note: "asked for a date" }];
+    const d = tenantDetail(rec, payments, contacts, "T1")!;
+
+    expect(d.ledger.months.map((m) => [m.invoice.period, m.onTime, m.settledOn])).toEqual([
+      ["2026-07", true, "2026-06-28"],
+      ["2026-08", false, "2026-08-10"],
+      ["2026-09", false, null],
+    ]);
+    expect(d.timeline.map((e) => e.kind)).toEqual(["contact", "invoice", "payment", "invoice", "invoice", "payment"]);
+  });
+
+  it("returns null for an unknown tenant", () => {
+    expect(tenantDetail(reconcile({ invoices: [ida("2026-09")], payments: [] }), [], [], "nope")).toBeNull();
+  });
+});

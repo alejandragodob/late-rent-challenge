@@ -6,7 +6,7 @@ A shared to-do for Sarah and Jonas: which payments to check, who to remind, who 
 
 ```bash
 npm install
-npm run build && npm start     # http://localhost:3000
+npm run dev                    # http://localhost:3000 (or: npm run dev -- -p 3001)
 npm test                       # matcher, ledger, queue + checks on the real data
 ```
 

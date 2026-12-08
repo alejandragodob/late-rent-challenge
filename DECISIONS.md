@@ -130,7 +130,17 @@ Next.js 15 (server components + server actions), TypeScript, SQLite with Drizzle
 
 I worked with Claude throughout: exploring the data (finding the free-text references, the duplicate invoice, the chronic late payers), challenging Sarah's ask, scaffolding the code and writing tests. The product decisions above are mine. I used AI to find the evidence for them and to move fast on the code. Every number in this file comes from running code on the data, not from reading it.
 
-## 9. What I'd do next
+## 9. Redesign (branch `redesign`, after the 2-hour challenge)
+
+The first version answered "what should I do today?" with one long page of tables. The redesign keeps all the logic and tests and changes only `src/app/`:
+
+- **Inbox layout:** sections on the left, a list in the middle, one tenant or payment on the right. Sarah works through one item at a time with everything she needs on one screen: what's owed, a 12-month on-time/late strip, the history of invoices, payments (and *how* each was matched) and contacts.
+- **My day vs whole team:** "My day" shows my tenants plus unowned ones. Checks and holds are shared work, so everyone sees them.
+- **On hold explains itself:** the reason ("8,500 kr on 7 Apr, `husleje`, fits 10 tenants") sits where you'd otherwise write, with a one-click "It's Noah's".
+- **Every screen is a URL** (`?view=&section=&t=`), rendered on the server. No client state, back button works, a screen can be shared in Slack.
+- Tailwind + shadcn/ui-style components, matching Rumli's frontend stack.
+
+## 10. What I'd do next
 
 1. **Talk to Sarah** with the questions above, then tune the grace and follow-up rules.
 2. **Send the reminder from the queue** with a template (Danish/English), logged automatically. Removes the "I forgot to tick it" failure.
