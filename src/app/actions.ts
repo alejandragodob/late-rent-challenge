@@ -29,6 +29,10 @@ function back(form: FormData, notice?: string, tone: "ok" | "bad" = "ok"): never
 
 export async function setUser(form: FormData) {
   (await cookies()).set("user", String(form.get("user")), { path: "/", maxAge: 60 * 60 * 24 * 365 });
+  // Picking who you are opens your own day.
+  const params = new URLSearchParams(String(form.get("ret") ?? ""));
+  params.set("view", "mine");
+  form.set("ret", params.toString());
   back(form);
 }
 
