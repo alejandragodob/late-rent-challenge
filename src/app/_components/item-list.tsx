@@ -20,7 +20,7 @@ const DOT = { late: "bg-coral", warn: "bg-sand", hold: "bg-muted-foreground", ok
 
 /**
  * A list of tenants in groups. Needs attention: grouped by what they need, with chips to
- * narrow it to one kind of work. My tenants: everyone you look after, by how they stand.
+ * narrow it to one kind of work.
  */
 export function ReviewList(props: {
   nav: Nav;

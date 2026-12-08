@@ -1,4 +1,4 @@
-import { loadContacts, loadQueue, ME, payments, resolveAsOf } from "@/server/state";
+import { DEFAULT_ME, loadQueue, payments, resolveAsOf, resolveMe } from "@/server/state";
 import { tenantDetail } from "@/domain/tenant";
 import type { ChaseRow } from "@/domain/queue";
 import { FILTERS, type Filter, type Nav, type View } from "./_components/nav";
@@ -13,21 +13,25 @@ import { kr, fmtDate } from "@/lib/utils";
 import { daysBetween } from "@/domain/ledger";
 import { buildOverview } from "@/domain/overview";
 import { holdAdvice } from "@/domain/advice";
+import { buildActivity } from "@/domain/activity";
+import { ActivityList } from "./_components/activity-list";
+import { PresenceBeacon } from "./_components/presence";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Rent, in two screens. Overview: how collection is going and what needs a person.
- * Needs review: the tenants who need something, grouped by what. Sarah and Jonas see the
- * same thing; who wrote to whom is on each tenant. No "who are you" mode.
+ * Rent: the Overview (how collection is going), Activity (who on the team did what, and who
+ * is working right now) and Needs attention: your tenants who need something, grouped by what.
+ * Signed in as Sarah; `?as=Jonas` opens the same app as Jonas, for a second tab.
  */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const q = await searchParams;
   const asOf = resolveAsOf(q.asOf);
+  const ME = resolveMe(q.as);
 
-  const [{ rec, queue, owners }, contacts] = await Promise.all([loadQueue(asOf), loadContacts()]);
+  const { rec, queue, owners, contacts, resolutions, reviews } = await loadQueue(asOf);
 
-  // Needs review, tenant first: one row per tenant, in the group of what they need.
+  // Needs attention, tenant first: one row per tenant, in the group of what they need.
   const byOwed = <T,>(xs: T[], owed: (x: T) => number) => [...xs].sort((a, b) => owed(b) - owed(a));
   const groups: Group[] = [
     {
@@ -97,7 +101,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     },
   ];
 
-  // Needs review is your own tenants. Unplaced payments are shared work, so they're in it too.
+  // Needs attention is your own tenants. Unplaced payments are shared work, so they're in it too.
   const mine = (i: ListItem) => !i.who || owners.get(i.who.id) === ME;
   const shown = groups.map((g) => ({ ...g, items: g.items.filter(mine) }));
 
@@ -109,53 +113,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     return { all: c.check + c.remind + c.follow + c.waiting, ...c } as Record<Filter, number>;
   };
 
-  const view: View = q.view === "tenants" ? "tenants" : q.view === "review" || q.t || q.p || q.i ? "review" : "overview";
+  const view: View = q.view === "activity" ? "activity" : q.view === "review" || q.t || q.p || q.i ? "review" : "overview";
   const filter: Filter = view === "review" ? (FILTERS.find((f) => f.id === q.f)?.id ?? "all") : "all";
   const allCounts = countsFor(shown);
 
-  // My tenants: everyone you look after, by how they stand today.
-  const stage = new Map<string, "check" | "remind" | "follow" | "waiting" | "grace">();
-  for (const l of queue.onHold) stage.set(l.tenant.id, "check");
-  for (const r of queue.firstReminder) stage.set(r.ledger.tenant.id, "remind");
-  for (const r of queue.followUp) stage.set(r.ledger.tenant.id, "follow");
-  for (const r of queue.waiting) stage.set(r.ledger.tenant.id, "waiting");
-  for (const l of queue.withinGrace) stage.set(l.tenant.id, "grace");
-  const myLedgers = rec.ledgers.filter((l) => owners.get(l.tenant.id) === ME);
-  const tenantItem = (l: (typeof myLedgers)[number]): ListItem => {
-    const st = stage.get(l.tenant.id);
-    const line = {
-      check: "Might have paid: check a payment first",
-      remind: `Send a first reminder · ${l.daysOverdue} days late`,
-      follow: `Follow up · ${l.daysOverdue} days late`,
-      waiting: `Waiting for them · ${l.daysOverdue} days late`,
-      grace: `${l.daysOverdue} days late, in the grace period`,
-    };
-    return {
-      key: `t:${l.tenant.id}`,
-      select: { tenant: l.tenant.id },
-      who: { id: l.tenant.id, name: l.tenant.name },
-      title: l.tenant.name,
-      amount: l.overdue > 0 ? kr(l.overdue) : "Paid",
-      lines: [st ? line[st] : l.history.late === 0 ? "Always on time" : `Paid up · late ${l.history.late} of ${l.history.of} months`],
-      tone: st === "check" ? "hold" : st === "remind" || st === "follow" ? (l.daysOverdue > 30 ? "late" : "warn") : st ? "warn" : "ok",
-    };
-  };
-  const byName = (a: ListItem, b: ListItem) => a.title.localeCompare(b.title);
-  const tenantGroups: Group[] = [
-    { id: "attention", title: "Needs attention", items: myLedgers.filter((l) => ["check", "remind", "follow"].includes(stage.get(l.tenant.id) ?? "")).sort((a, b) => b.overdue - a.overdue).map(tenantItem) },
-    { id: "waiting", title: "Waiting for them", items: myLedgers.filter((l) => stage.get(l.tenant.id) === "waiting").map(tenantItem).sort(byName) },
-    { id: "grace", title: "A few days late", items: myLedgers.filter((l) => stage.get(l.tenant.id) === "grace").map(tenantItem).sort(byName) },
-    { id: "ok", title: "Paid up", items: myLedgers.filter((l) => !stage.has(l.tenant.id)).map(tenantItem).sort(byName) },
-  ];
-  const listGroups = view === "tenants" ? tenantGroups : shown;
-
+  // Activity: who did what. Everyone's, not just yours: that's the point of it.
+  const activity = view === "activity" ? buildActivity({ rec, payments, contacts, resolutions, reviews }) : [];
+  const firstActive = activity.flatMap((d) => d.events).find((e) => e.tenantId)?.tenantId ?? undefined;
   // Inbox behaviour: if nothing valid is selected, open the first row of the list.
   let sel: Pick<Nav, "tenant" | "payment" | "invoice"> = { tenant: q.t, payment: q.p, invoice: q.i };
   if (view !== "overview" && !sel.tenant && !sel.payment && !sel.invoice) {
-    const first = listGroups.find((g) => (filter === "all" || g.filter === filter) && g.items.length > 0)?.items[0];
-    if (first) sel = first.select;
+    const first =
+      view === "activity"
+        ? firstActive && { tenant: firstActive }
+        : shown.find((g) => (filter === "all" || g.filter === filter) && g.items.length > 0)?.items[0]?.select;
+    if (first) sel = first;
   }
-  const nav: Nav = { view, filter, asOf: q.asOf, ...(view !== "overview" ? sel : {}) };
+  const nav: Nav = { view, filter, asOf: q.asOf, as: ME !== DEFAULT_ME ? ME : undefined, ...(view !== "overview" ? sel : {}) };
 
   const chasing = [...queue.firstReminder, ...queue.followUp, ...queue.waiting];
   const detail = nav.tenant ? tenantDetail(rec, payments, contacts, nav.tenant) : null;
@@ -169,10 +143,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <div className="flex h-screen overflow-hidden">
       <AppRail />
-      <Sidebar nav={nav} tenants={myLedgers.length} attention={allCounts.all} asOf={asOf} />
+      <Sidebar nav={nav} attention={allCounts.all} asOf={asOf} />
+      <PresenceBeacon me={ME} tenantId={detail?.ledger.tenant.id ?? null} tenantName={detail?.ledger.tenant.name ?? null} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar asOf={asOf} me={ME} page={{ overview: "Overview", tenants: "My tenants", review: "Needs attention" }[view]} />
+        <TopBar asOf={asOf} me={ME} page={{ overview: "Overview", activity: "Activity", review: "Needs attention" }[view]} />
         {view === "overview" ? (
           <main className="relative flex-1 overflow-y-auto pr-6">
             {notice}
@@ -185,12 +160,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           </main>
         ) : (
           <div className="flex min-h-0 flex-1 gap-3">
-            {view === "tenants" ? (
-              <ReviewList
+            {view === "activity" ? (
+              <ActivityList
                 nav={nav}
-                groups={tenantGroups}
-                title="My tenants"
-                subtitle={`${myLedgers.length} tenants you look after`}
+                days={activity}
+                me={ME}
+                asOf={asOf}
+                name={(id) => rec.tenants.get(id)?.name ?? id}
               />
             ) : (
               <ReviewList

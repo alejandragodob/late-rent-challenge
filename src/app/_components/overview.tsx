@@ -265,7 +265,7 @@ function YearChart({ months }: { months: MonthCollection[] }) {
 
 const lastFilled = (m: MonthCollection) => SEGMENTS.map((s) => m[s.key] > 0).lastIndexOf(true);
 
-const METHOD: Record<MatchMethod, string> = {
+export const METHOD: Record<MatchMethod, string> = {
   invoice_ref: "by invoice no.",
   name: "by name",
   name_balance: "by name + balance",

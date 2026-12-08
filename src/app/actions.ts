@@ -3,28 +3,27 @@
 import { redirect } from "next/navigation";
 import { db, ensureSchema, schema } from "@/db/client";
 import { contactConflict } from "@/domain/queue";
-import { loadContacts, ME, resolveAsOf, TEAM } from "@/server/state";
+import { loadContacts, resolveAsOf, resolveMe, TEAM, type Member } from "@/server/state";
 import { invoices } from "@/server/state";
+import { touch } from "@/server/presence";
 
 const tenantName = (id: string) => invoices.find((i) => i.tenant_id === id)?.tenant ?? id;
 const now = () => new Date().toISOString();
 
-/**
- * There's no "who are you" mode: the page is the same for everyone. The name comes
- * with the action itself ("Sarah sent it"), because that's the fact worth recording.
- */
-async function named(form: FormData): Promise<string> {
-  const by = String(form.get("by") ?? "");
-  if (!TEAM.includes(by as (typeof TEAM)[number])) back(form, "Say who did it.", "bad");
-  await ensureSchema();
-  return by;
-}
+/** Who is signed in on the screen the action came from (the `as` in its URL). */
+const signedIn = (form: FormData): Member => resolveMe(new URLSearchParams(String(form.get("ret") ?? "")).get("as"));
 
-/** Checks are shared work: the decision is recorded, not a person's name. */
-const SHARED = "team";
+/** Every action records who did it, so the team's Activity can say "Jonas placed it". */
+async function named(form: FormData): Promise<Member> {
+  const by = String(form.get("by") ?? "") || signedIn(form);
+  if (!TEAM.includes(by as Member)) back(form, "Say who did it.", "bad");
+  await ensureSchema();
+  return by as Member;
+}
 
 /** Return to the screen the person was on (view, filter, selection), with a message. */
 function back(form: FormData, notice?: string, tone: "ok" | "bad" = "ok"): never {
+  if (tone === "ok") touch();
   const params = new URLSearchParams(String(form.get("ret") ?? ""));
   params.delete("notice");
   params.delete("tone");
@@ -44,18 +43,17 @@ export async function logContact(form: FormData) {
   // working from the same screen can't both send a reminder.
   const conflict = contactConflict(tenantId, on, await loadContacts());
   if (conflict) {
-    const who = conflict.by === ME ? "you" : conflict.by;
+    const who = conflict.by === by ? "you" : conflict.by;
     back(form, `Not logged: ${who} already wrote to ${tenantName(tenantId)} on ${new Date(conflict.on).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`, "bad");
   }
 
   await db.insert(schema.contacts).values({ tenantId, by, on, note, createdAt: now() });
   // Ownership doesn't move when someone writes: every tenant already has an owner (D7).
-  back(form, by === ME ? `Message to ${tenantName(tenantId)} opened in Gmail and logged.` : `Logged: ${by} wrote to ${tenantName(tenantId)}.`);
+  back(form, by === signedIn(form) ? `Logged: you wrote to ${tenantName(tenantId)}. The team can see it.` : `Logged: ${by} wrote to ${tenantName(tenantId)}.`);
 }
 
 export async function resolvePayment(form: FormData) {
-  await ensureSchema();
-  const by = SHARED;
+  const by = await named(form);
   const paymentId = String(form.get("paymentId"));
   const tenantId = String(form.get("tenantId") ?? "") || null;
   await db.insert(schema.paymentResolutions)
@@ -68,8 +66,7 @@ export async function resolvePayment(form: FormData) {
 }
 
 export async function reviewInvoice(form: FormData) {
-  await ensureSchema();
-  const by = SHARED;
+  const by = await named(form);
   const invoiceId = String(form.get("invoiceId"));
   const verdict = String(form.get("verdict")) === "valid" ? "valid" : "duplicate";
   await db.insert(schema.invoiceReviews)

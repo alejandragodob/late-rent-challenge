@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { ArrowLeftRight, BellDot, FileText, LayoutDashboard, Users } from "lucide-react";
+import { Activity, ArrowLeftRight, BellDot, FileText, LayoutDashboard } from "lucide-react";
 import { cn, fmtDate } from "@/lib/utils";
 import { href, type Nav } from "./nav";
 
 /**
- * Rent's own menu: the Overview, everyone you look after, and a shortcut straight to
- * the ones who need something. Invoices and Bank reconciliation exist in Rumli, not here.
+ * Rent's own menu: the Overview, the team's Activity (who did what), and your tenants who
+ * need something. Invoices and Bank reconciliation exist in Rumli, not here.
  */
-export function Sidebar(props: { nav: Nav; tenants: number; attention: number; asOf: string }) {
-  const { nav, tenants, attention, asOf } = props;
+export function Sidebar(props: { nav: Nav; attention: number; asOf: string }) {
+  const { nav, attention, asOf } = props;
   const reset = { filter: "all" as const, tenant: undefined, payment: undefined, invoice: undefined };
   const item = (active: boolean) =>
     cn(
@@ -33,13 +33,12 @@ export function Sidebar(props: { nav: Nav; tenants: number; attention: number; a
           Overview
         </Link>
         <Link
-          href={href(nav, { view: "tenants", ...reset })}
-          aria-current={nav.view === "tenants" ? "page" : undefined}
-          className={item(nav.view === "tenants")}
+          href={href(nav, { view: "activity", ...reset })}
+          aria-current={nav.view === "activity" ? "page" : undefined}
+          className={item(nav.view === "activity")}
         >
-          <Users className="size-4" />
-          <span className="flex-1">My tenants</span>
-          <span className="px-2 text-xs text-muted-foreground tabular-nums">{tenants}</span>
+          <Activity className="size-4" />
+          Activity
         </Link>
         <Link
           href={href(nav, { view: "review", ...reset })}

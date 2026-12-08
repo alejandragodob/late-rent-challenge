@@ -1,7 +1,7 @@
-/** Rent's screens: the dashboard, everyone you look after, and the ones who need something. */
-export type View = "overview" | "tenants" | "review";
+/** Rent's screens: the dashboard, who did what, and your tenants who need something. */
+export type View = "overview" | "activity" | "review";
 
-/** What a tenant in Needs review needs. "all" shows every group, in this order. */
+/** What a tenant in Needs attention needs. "all" shows every group, in this order. */
 export type Filter = "all" | "check" | "remind" | "follow" | "waiting";
 
 export const FILTERS: { id: Exclude<Filter, "all">; label: string; group: string; hint: string }[] = [
@@ -18,6 +18,8 @@ export type Nav = {
   payment?: string;
   invoice?: string;
   asOf?: string;
+  /** Signed in as someone other than the default (the demo's second person). */
+  as?: string;
 };
 
 /** Build a URL for a screen. Every screen is a link: shareable, back-button friendly, no client state. */
@@ -32,11 +34,12 @@ export function href(nav: Nav, patch: Partial<Nav> = {}): string {
     if (next.invoice) p.set("i", next.invoice);
   }
   if (next.asOf) p.set("asOf", next.asOf);
+  if (next.as) p.set("as", next.as);
   const q = p.toString();
   return q ? `/?${q}` : "/";
 }
 
-/** Open one tenant (or payment, or invoice) in Needs review, from anywhere. */
+/** Open one tenant (or payment, or invoice) in Needs attention, from anywhere. */
 export const open = (nav: Nav, select: Pick<Nav, "tenant" | "payment" | "invoice">) =>
   href(nav, { view: "review", filter: "all", tenant: undefined, payment: undefined, invoice: undefined, ...select });
 

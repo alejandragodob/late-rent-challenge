@@ -15,6 +15,7 @@ import { logContact, resolvePayment } from "../actions";
 import { href, ret, type Nav } from "./nav";
 import { Card, CardFooter, CardHeader } from "./card";
 import { SendButton } from "./send-button";
+import { SameTenant } from "./presence";
 
 export function TenantPanel(props: {
   detail: TenantDetail;
@@ -82,8 +83,9 @@ export function TenantPanel(props: {
         </div>
       </Card>
 
-      {/* The one thing to do now */}
-      <div className="mt-4">
+      {/* The one thing to do now (and whether a colleague is on it this minute) */}
+      <div className="mt-4 space-y-4">
+        <SameTenant tenantId={l.tenant.id} first={l.tenant.name.split(" ")[0]} />
         {stage === "hold" && advice && <HoldCard detail={detail} advice={advice} nav={nav} me={me} />}
         {stage === "chase" && <ChaseCard detail={detail} row={row!} nav={nav} me={me} owner={owner} />}
         {stage === "waiting" && row && (
@@ -410,7 +412,7 @@ function ChaseCard(props: { detail: TenantDetail; row: ChaseRow; nav: Nav; me: s
           <span className="flex-1 text-xs">
             {someoneElse
               ? `${someoneElse} looks after ${first}.`
-              : `Opens in Gmail to ${tenantEmail(l.tenant.name)} and logs it for the team.`}
+              : `Opens a Gmail draft to ${tenantEmail(l.tenant.name)}. The team sees it once you confirm it's sent.`}
           </span>
           <SendButton
             me={me}

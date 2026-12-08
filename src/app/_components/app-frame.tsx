@@ -1,6 +1,7 @@
 import { Banknote, Building2, FileText, LayoutGrid, MessageSquare, Users, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
+import { TeamOnline } from "./presence";
 
 /**
  * Where this lives in Rumli. Rumli runs the management itself ("we collect the rent,
@@ -54,6 +55,7 @@ export function TopBar({ asOf, page, me }: { asOf: string; page: string; me: str
         <span>{page}</span>
       </div>
       <div className="flex items-center gap-4 text-sm text-muted-foreground">
+        <TeamOnline />
         Today, {new Date(asOf).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}
         <span className="flex items-center gap-2 text-foreground" title={`Signed in as ${me}`}>
           <Avatar name={me} size={28} />
