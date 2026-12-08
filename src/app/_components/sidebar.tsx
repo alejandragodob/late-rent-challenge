@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, CheckCheck, Clock, Hourglass, Mail, PauseCircle, Repeat } from "lucide-react";
+import { CalendarDays, CheckCheck, Hourglass, Mail, PauseCircle, Repeat } from "lucide-react";
 import { cn, fmtDate } from "@/lib/utils";
 import { setUser } from "../actions";
 import { href, ret, SECTIONS, type Nav, type Section } from "./nav";
@@ -23,68 +23,73 @@ export function Sidebar(props: {
   const base = { tenant: undefined, payment: undefined, invoice: undefined };
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-background">
-      <div className="px-4 pt-5 pb-4">
-        <div className="text-[15px] font-semibold tracking-tight">Rent follow-up</div>
-        <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-          <Clock className="size-3" /> Bank data up to {fmtDate(asOf, true)}
-        </div>
+    <aside className="flex w-60 shrink-0 flex-col bg-canvas">
+      <div className="px-5 pt-6 pb-5">
+        <div className="font-serif text-2xl leading-none tracking-tight">rumli.</div>
+        <div className="mt-3 text-sm">Rent follow-up</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">Bank data up to {fmtDate(asOf, true)}</div>
       </div>
 
       {/* Who's working: decides "My day" and who a contact is logged as. */}
-      <form action={setUser} className="mx-3 mb-3 flex rounded-lg bg-muted p-0.5 text-sm">
-        <input type="hidden" name="ret" value={ret(nav)} />
-        {team.map((t) => (
-          <button
-            key={t}
-            name="user"
-            value={t}
-            className={cn(
-              "flex-1 rounded-md px-2 py-1.5 font-medium transition-colors",
-              user === t ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t}
-          </button>
-        ))}
-      </form>
-
-      {user && (
-        <div className="mx-3 mb-4 grid grid-cols-2 gap-1 text-xs">
-          {(["mine", "team"] as const).map((v) => (
-            <Link
-              key={v}
-              href={href(nav, { ...base, view: v })}
+      <div className="px-3">
+        <div className="eyebrow mb-1.5 px-2">You are</div>
+        <form action={setUser} className="flex rounded-full bg-muted p-1 text-sm">
+          <input type="hidden" name="ret" value={ret(nav)} />
+          {team.map((t) => (
+            <button
+              key={t}
+              name="user"
+              value={t}
               className={cn(
-                "rounded-md px-2 py-1 text-center font-medium",
-                nav.view === v ? "bg-indigo-50 text-indigo-700" : "text-muted-foreground hover:bg-muted",
+                "flex-1 rounded-full px-2 py-1.5 font-medium transition-colors",
+                user === t ? "bg-background text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {v === "mine" ? "My day" : "Whole team"}
-            </Link>
+              {t}
+            </button>
           ))}
-        </div>
-      )}
+        </form>
 
-      <nav className="flex flex-col gap-0.5 px-2">
+        {user && (
+          <div className="mt-2 grid grid-cols-2 gap-1 text-xs">
+            {(["mine", "team"] as const).map((v) => (
+              <Link
+                key={v}
+                href={href(nav, { ...base, view: v })}
+                className={cn(
+                  "rounded-full px-2 py-1.5 text-center font-medium transition-colors",
+                  nav.view === v ? "bg-mint-soft text-mint" : "text-muted-foreground hover:bg-raised hover:text-foreground",
+                )}
+              >
+                {v === "mine" ? "My day" : "Whole team"}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <nav className="mt-6 flex flex-col gap-0.5 px-3">
+        <div className="eyebrow mb-1.5 px-2">Queue</div>
         {SECTIONS.map((s) => {
           const Icon = ICONS[s.id];
           const active = nav.section === s.id;
+          const empty = counts[s.id] === 0;
           return (
             <Link
               key={s.id}
               href={href(nav, { ...base, section: s.id })}
               className={cn(
-                "group flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm",
-                active ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                "flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-colors",
+                active ? "bg-raised text-foreground" : "text-muted-foreground hover:bg-raised/60 hover:text-foreground",
+                empty && !active && "opacity-50",
               )}
             >
               <Icon className="size-4" />
               <span className="flex-1">{s.label}</span>
               <span
                 className={cn(
-                  "rounded-full px-1.5 text-xs tabular-nums",
-                  s.id === "check" && counts.check > 0 ? "bg-amber-100 text-amber-800" : "text-muted-foreground",
+                  "rounded-full px-2 text-xs tabular-nums",
+                  s.id === "check" && counts.check > 0 ? "bg-sand-soft text-sand" : "text-muted-foreground",
                 )}
               >
                 {counts[s.id]}
@@ -94,10 +99,10 @@ export function Sidebar(props: {
         })}
       </nav>
 
-      <form method="get" className="mt-auto border-t border-border p-3 text-xs text-muted-foreground">
+      <form method="get" className="mt-auto p-3 text-xs text-muted-foreground">
         <input type="hidden" name="view" value={nav.view} />
         <input type="hidden" name="section" value={nav.section} />
-        <label className="mb-1 flex items-center gap-1" htmlFor="asOf">
+        <label className="eyebrow mb-1.5 flex items-center gap-1.5 px-2" htmlFor="asOf">
           <CalendarDays className="size-3" /> Pretend today is
         </label>
         <div className="flex gap-1">
@@ -106,9 +111,9 @@ export function Sidebar(props: {
             name="asOf"
             type="date"
             defaultValue={asOf}
-            className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1"
+            className="min-w-0 flex-1 rounded-full border border-border bg-background px-3 py-1.5 text-foreground"
           />
-          <button className="rounded-md border border-border px-2 hover:bg-muted">Go</button>
+          <button className="rounded-full border border-border px-3 text-foreground hover:bg-raised">Go</button>
         </div>
       </form>
     </aside>

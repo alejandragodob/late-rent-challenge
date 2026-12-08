@@ -85,7 +85,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const dup = sel.invoice ? queue.checkInvoices.find((c) => c.invoice.id === sel.invoice) : undefined;
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen gap-3 overflow-hidden">
       <Sidebar nav={nav} counts={counts} user={user} asOf={asOf} team={[...TEAM]} />
 
       <ItemList nav={nav} items={list} />

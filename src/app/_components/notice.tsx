@@ -8,8 +8,8 @@ export function Notice({ text, tone }: { text: string; tone: "ok" | "bad" }) {
       <div
         role="status"
         className={cn(
-          "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm shadow-sm",
-          tone === "bad" ? "border-red-200 bg-red-50 text-red-800" : "border-emerald-200 bg-emerald-50 text-emerald-800",
+          "flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm shadow-lg shadow-black/20",
+          tone === "bad" ? "bg-coral-soft text-coral" : "bg-mint-soft text-mint",
         )}
       >
         <Icon className="size-4 shrink-0" />
