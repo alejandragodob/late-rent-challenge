@@ -8,8 +8,6 @@ Sarah asked for **a list of late tenants with a tick box**, "so Jonas sees it to
 - **A tick has no lifecycle.** Who ticked it, when, and when does it reset? A log of who emailed whom answers that.
 - The page answers one question: **what should I do today, and is it safe to do?**
 
-The 2-hour version is tagged [`timebox-2h`](../../tree/timebox-2h). `main` is where I took it afterwards (see [After the timebox](#after-the-timebox)).
-
 ## The problem
 
 | Failure in Sarah's message | Cause | Fixed by a tick box? | Fixed here by |
@@ -111,16 +109,14 @@ It asks rather than refuses: a second email can be right (the tenant asked for t
 | Chaser (Xero) | Stale payment data causes false reminders |
 | Dinero, Boligflow (DK) | Fix matching at the source: FI-kort, Betalingsservice |
 
-## After the timebox
+## The screens
 
-The 2-hour version answered the question with one long page of tables. Afterwards I followed a design brief for Rumli's *Late rent* screens:
+They follow a design brief for Rumli's *Late rent* screens:
 - **Overview** (`/`): the month's numbers, *Needs your attention* (ranked by money at risk), *Team activity*, the on-time trend.
 - **Rent** (`/rent`): this month and 12 months, clickable; who owes most; the bank's last 7 days.
 - **Late rent** (`/rent/late`): the checks, then *Who to chase*.
 - **Tenant page**: ledger with raw bank references, chasing log, comments.
 - **Drafting panel**: opens on any page, as a URL that survives a reload.
-
-The matching and ledger logic didn't change. New logic is in `src/domain/` with tests.
 
 **Tried and dropped:** owners by street with *My tenants* (D5); a free notes box (D9); a refusal instead of a question on Send (D6); a two-column grid of payment cards, then a button per tenant (D4); an on-page explainer of how double emails are stopped (the product shows it when it matters).
 

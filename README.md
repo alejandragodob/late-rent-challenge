@@ -2,7 +2,7 @@
 
 Rumli's late-rent screens for Sarah and Jonas: which payments to check first, who to chase, a drafted reminder for each, and a live lock so two people never email the same tenant.
 
-**Start with [DECISIONS.md](DECISIONS.md)**: why this isn't the tick-box list that was asked for. The 2-hour version is tagged [`timebox-2h`](../../tree/timebox-2h); `main` is where I took it afterwards.
+**Start with [DECISIONS.md](DECISIONS.md)**: why this isn't the tick-box list that was asked for.
 
 ## Run it
 
