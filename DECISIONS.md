@@ -30,15 +30,15 @@ The 2-hour version is tagged [`timebox-2h`](../../tree/timebox-2h). `main` is wh
 
 ## Hypotheses behind the ask
 
-| Hypothesis | What I found | Verdict |
-|---|---|---|
-| The problem is coordination | The tenant had paid: accuracy failed first | Partly false |
-| "Late" = no payment found | 11% of references are free text | False: needs matching |
-| Software can always tell who paid | 60 payments can't be placed safely | False: a person confirms |
-| A tick per tenant is enough | No who, no when, no reset | Replaced by a log |
-| A list rebuilt each Monday is fine | Late money arrives daily | Recomputed on every page load |
-| Split the list between Sarah and Jonas | Same ~22 tenants every month; a split goes stale | One shared list with a lock |
-| The real fix is this page | The root cause is free-text references | True for now; long term, FI-kort / Betalingsservice |
+| Hypothesis | What I found |
+|---|---|
+| The problem is coordination | The tenant had paid: accuracy failed first |
+| "Late" = no payment found | 11% of references are free text |
+| Software can always tell who paid | 60 payments can't be placed safely |
+| A tick per tenant is enough | No who, no when, no reset |
+| A list rebuilt each Monday is fine | Late money arrives daily |
+| Split the list between Sarah and Jonas | Same ~22 tenants every month; a split goes stale |
+| The real fix is this page | The root cause is free-text references |
 
 ## Decisions
 
