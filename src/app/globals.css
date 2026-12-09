@@ -1,81 +1,124 @@
 @import "tailwindcss";
 
 /*
- * Rumli look: deep green-charcoal surfaces, warm cream text, soft tinted pills.
- * Dark only, like Rumli's own product.
+ * Rumli's brand, from the design tokens on rumli.com: a warm cream ground, deep green-grey
+ * ink, a deep teal accent, near-black pill buttons, 12px corners, Plus Jakarta Sans with a
+ * serif for accents. Status tints come from Rumli's brand palette (gold, green, teal,
+ * salmon), darkened where they carry text so it stays at 4.5:1 or more. Every status chip
+ * carries words, so colour is never the only signal.
  */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Surfaces, darkest to lightest */
-  --canvas: oklch(0.185 0.008 190); /* page */
-  --background: oklch(0.205 0.009 190); /* cards, list */
-  --raised: oklch(0.255 0.011 190); /* hover, selected, inputs */
-  --muted: oklch(0.29 0.012 190); /* framing panels, segmented controls */
-  --border: oklch(0.33 0.011 190);
+  --ink: #212c29; /* Rumli foreground, hsl(165 15% 15%) */
+  --muted: #56615e; /* Rumli muted-foreground: 6:1 on the cards */
+  --ground: #f4f2ec; /* page */
+  --surface: #fcfbf8; /* cards */
+  --line: #dfdbcf; /* card borders, dividers */
+  --row: #ebe8df; /* table row dividers */
 
-  /* Text */
-  --foreground: oklch(0.945 0.012 85); /* warm cream */
-  --muted-foreground: oklch(0.73 0.012 185);
+  --nav: #efece4; /* Rumli sidebar */
+  --nav-line: #d9d6c9;
+  --nav-active: #e3e0d5;
+  --nav-hover: #e9e6dd;
+  --nav-text: #56615e;
 
-  /* Actions: cream pill on dark */
-  --primary: oklch(0.945 0.012 85);
-  --primary-foreground: oklch(0.2 0.009 190);
-  --ring: oklch(0.82 0.07 175);
+  --primary: #242424; /* Rumli primary: dark pill buttons */
+  --accent: #356459; /* Rumli accent, hsl(166 31% 30%): links, bars, focus */
+  --accent-hover: #2a5047;
+  --ai: #e7f3f2; /* brand teal, light: Rumli's suggestions */
+  --ai-ink: #2a5047;
+  --me: #e3eeff; /* brand blue, light: "You · 7 Oct" */
 
-  /* Accents (text) and their soft pill backgrounds */
-  --mint: oklch(0.84 0.065 172);
-  --mint-soft: oklch(0.29 0.03 178);
-  --sand: oklch(0.86 0.085 78);
-  --sand-soft: oklch(0.29 0.03 80);
-  --sky: oklch(0.72 0.13 245);
-  --sky-soft: oklch(0.29 0.05 245);
-  --coral: oklch(0.76 0.11 35);
-  --coral-soft: oklch(0.29 0.045 30);
-  /* Chart fills: deeper steps of mint / sand / coral, checked for colour-blind separation on the dark surface. */
-  --chart-ontime: oklch(0.62 0.12 172);
-  --chart-late: oklch(0.7 0.14 75);
-  --chart-unpaid: oklch(0.6 0.17 30);
+  --warn: #f8edcf; /* brand gold: not contacted, payments to check */
+  --warn-ink: #74500a;
+  --warn-panel: #fcf6e6;
+  --warn-line: #ecd9a4;
+  --warn-text: #5a4626;
+
+  --ok: #edf1e3; /* brand green: lock, presence */
+  --ok-ink: #3f5222;
+  --ok-dot: #5f7a33;
+
+  --peer: #ebe9e0; /* a colleague's email */
+  --peer-ink: #3d4744;
+
+  --danger: #a33a22; /* brand salmon, deep: more than 30 days late */
+  --danger-soft: #fbe6df;
+
+  /* Chart: paid on time / paid late / not paid. Blue, amber, brick: blue is Rumli's brand blue darkened, and the
+     classic blue-vs-orange pair stays apart for every kind of colour blindness (worst pair ΔE 18). The amber is under
+     3:1 on the cards, so every chart using it shows numbers and a legend. Kept apart from the warn/ok text tints. */
+  --chart-ontime: #3b78d8;
+  --chart-late: #e0a32e;
+  --chart-unpaid: #c9472f;
 }
 
 @theme inline {
-  --color-canvas: var(--canvas);
-  --color-background: var(--background);
-  --color-raised: var(--raised);
+  --color-ink: var(--ink);
   --color-muted: var(--muted);
-  --color-border: var(--border);
-  --color-foreground: var(--foreground);
-  --color-muted-foreground: var(--muted-foreground);
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-row: var(--row);
+  --color-nav: var(--nav);
+  --color-nav-line: var(--nav-line);
+  --color-nav-active: var(--nav-active);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-text: var(--nav-text);
   --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-ring: var(--ring);
-  --color-mint: var(--mint);
-  --color-mint-soft: var(--mint-soft);
-  --color-sand: var(--sand);
-  --color-sand-soft: var(--sand-soft);
-  --color-sky: var(--sky);
-  --color-sky-soft: var(--sky-soft);
-  --color-coral: var(--coral);
-  --color-coral-soft: var(--coral-soft);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-ai: var(--ai);
+  --color-ai-ink: var(--ai-ink);
+  --color-me: var(--me);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-panel: var(--warn-panel);
+  --color-warn-line: var(--warn-line);
+  --color-warn-text: var(--warn-text);
+  --color-ok: var(--ok);
+  --color-ok-ink: var(--ok-ink);
+  --color-ok-dot: var(--ok-dot);
+  --color-peer: var(--peer);
+  --color-peer-ink: var(--peer-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
   --color-chart-ontime: var(--chart-ontime);
   --color-chart-late: var(--chart-late);
   --color-chart-unpaid: var(--chart-unpaid);
-  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-serif: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  /* Rumli uses Nantes (commercial); Newsreader is the closest open serif. */
+  --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
+  --font-logo: var(--font-newsreader), ui-serif, Georgia, serif;
+  --radius-card: 12px;
+  --radius-control: 12px;
 }
 
 body {
-  @apply bg-canvas text-foreground antialiased;
-  font-feature-settings: "tnum";
+  @apply bg-ground text-ink antialiased;
+  font-size: 14px;
 }
 
-/* Small uppercase label, as on Rumli's cards ("EXAMPLE PAYMENT STATUS"). */
-@utility eyebrow {
-  @apply text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase;
+/* Headings and big numbers: Plus Jakarta Sans, medium, tight, tabular (as on rumli.com). */
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Dark scrollbars so the columns don't flash white. */
+@utility card {
+  @apply rounded-[12px] border border-line bg-surface;
+}
+
 * {
-  scrollbar-color: var(--border) transparent;
+  scrollbar-color: var(--line) transparent;
   scrollbar-width: thin;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

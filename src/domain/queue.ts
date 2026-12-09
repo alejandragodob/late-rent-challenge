@@ -3,7 +3,21 @@ import type { Reconciliation } from "./reconcile";
 import type { DuplicateCheck } from "./duplicates";
 import type { Invoice, Match, Payment, Tenant, Unmatched } from "./types";
 
-export type Contact = { tenantId: string; by: string; on: string; note?: string | null };
+export type Tone = "friendly" | "firm" | "final";
+
+/** One entry in the chasing log. */
+export type Contact = {
+  tenantId: string;
+  by: string;
+  on: string;
+  note?: string | null;
+  tone?: Tone | null;
+  subject?: string | null;
+  /** "rumli": sent from Rumli and logged automatically. "manual": sent elsewhere, logged by hand. */
+  channel?: "rumli" | "manual";
+  id?: number;
+  createdAt?: string;
+};
 
 export type Rules = {
   /** Days after the due date before we chase. Bank transfers can take a couple of days. */
@@ -14,7 +28,18 @@ export type Rules = {
 
 export const DEFAULT_RULES: Rules = { graceDays: 5, followUpAfterDays: 7 };
 
-export type Suggestion = { tenant: Tenant; overdue: number; score: number; why: string[] };
+/** Why a tenant might have sent a payment. */
+export type Signal = "exact_amount" | "month" | "free_text";
+export type Suggestion = {
+  tenant: Tenant;
+  overdue: number;
+  score: number;
+  why: string[];
+  signals: Signal[];
+  /** Their open invoices and how late the oldest is: what tells two candidates apart. */
+  openInvoices: number;
+  daysOverdue: number;
+};
 
 export type PaymentCheck = { payment: Payment; reason: Unmatched["reason"]; suggestions: Suggestion[] };
 
@@ -59,22 +84,43 @@ export function suggest(u: Unmatched, rec: Reconciliation): Suggestion[] {
     .filter((l) => l && l.overdue > 0)
     .map((l) => {
       const why: string[] = [];
+      const signals: Signal[] = [];
       let score = 0;
       if (l.open.some((o) => o.remaining === u.payment.amount)) {
         score += 2;
         why.push("owes exactly this amount");
+        signals.push("exact_amount");
       }
       if (period && l.open.some((o) => o.invoice.period === period)) {
         score += 2;
         why.push(`owes ${period}`);
+        signals.push("month");
       }
       if (freeTextSenders.has(l.tenant.id)) {
         score += 1;
         why.push("has paid without invoice number before");
+        signals.push("free_text");
       }
-      return { tenant: l.tenant, overdue: l.overdue, score, why };
+      return { tenant: l.tenant, overdue: l.overdue, score, why, signals, openInvoices: l.open.length, daysOverdue: l.daysOverdue };
     })
     .sort((a, b) => b.score - a.score || b.overdue - a.overdue);
+}
+
+/**
+ * How to present a payment check: one clear match, or several tenants Rumli can't tell
+ * apart. For a tie, the signals they all share are said once, and each candidate keeps
+ * only what's different about them, so the card doesn't repeat the same reason per row.
+ */
+export function readCheck(c: PaymentCheck): {
+  kind: "one" | "tie";
+  candidates: Suggestion[];
+  shared: Signal[];
+  others: Suggestion[];
+} {
+  const best = c.suggestions.filter((s) => s.score === c.suggestions[0]?.score);
+  const others = c.suggestions.filter((s) => !best.includes(s));
+  const shared = best.length > 1 ? best[0].signals.filter((g) => best.every((s) => s.signals.includes(g))) : [];
+  return { kind: best.length > 1 ? "tie" : "one", candidates: best, shared, others };
 }
 
 export function buildQueue(opts: {

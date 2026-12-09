@@ -2,20 +2,22 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-// Same API as shadcn/ui's Button, restyled for Rumli: rounded pills, cream primary on dark.
+/** Rumli buttons: pills, as on rumli.com; 44px tall (touch target), Lucide icons at 16px. */
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-5 text-sm font-medium transition-colors disabled:cursor-not-allowed [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline: "border border-border text-foreground hover:bg-raised",
-        ghost: "text-muted-foreground hover:bg-raised hover:text-foreground",
-        warning: "bg-sand text-primary-foreground hover:bg-sand/90",
+        primary: "bg-primary text-white hover:bg-primary/85",
+        dark: "bg-ink text-white hover:bg-ink/85",
+        secondary: "border border-line bg-surface text-ink hover:bg-ground",
+        ghost: "text-muted hover:bg-ground hover:text-ink",
+        link: "min-h-11 px-0 text-accent underline-offset-4 hover:underline",
+        locked: "border border-dashed border-line bg-surface text-muted",
       },
-      size: { default: "h-9 px-4", sm: "h-8 px-3.5 text-xs", lg: "h-10 px-5" },
+      size: { default: "", sm: "px-4 text-[13px]" },
     },
-    defaultVariants: { variant: "default", size: "default" },
+    defaultVariants: { variant: "primary", size: "default" },
   },
 );
 

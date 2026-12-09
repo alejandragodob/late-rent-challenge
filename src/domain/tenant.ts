@@ -1,63 +1,30 @@
-import type { TenantLedger } from "./ledger";
-import type { Contact } from "./queue";
 import type { Reconciliation } from "./reconcile";
-import type { DuplicateCheck } from "./duplicates";
-import type { MatchMethod, Payment } from "./types";
+import type { Invoice, MatchMethod, Payment } from "./types";
 
-export type TimelineEvent =
-  | { kind: "invoice"; date: string; id: string; period: string; amount: number }
-  | { kind: "payment"; date: string; id: string; amount: number; reference: string; method: MatchMethod }
-  | { kind: "contact"; date: string; by: string; note: string | null }
-  | { kind: "billing"; date: string; check: DuplicateCheck };
+export type StatementLine =
+  | { kind: "invoice"; date: string; invoice: Invoice; balance: number }
+  | { kind: "payment"; date: string; payment: Payment; method: MatchMethod; balance: number };
 
-export type TenantDetail = {
-  ledger: TenantLedger;
-  /** Newest first. */
-  timeline: TimelineEvent[];
-};
-
-/** Everything Sarah needs on one screen before she writes to a tenant. */
-export function tenantDetail(
-  rec: Reconciliation,
-  payments: Payment[],
-  contacts: Contact[],
-  tenantId: string,
-): TenantDetail | null {
+/**
+ * A tenant's statement: every counted invoice (on its due date) and every payment placed on
+ * them, oldest first, with the running balance. Duplicate invoices aren't counted (they're
+ * not in the ledger's months), and payments after "today" aren't shown.
+ */
+export function statement(rec: Reconciliation, payments: Payment[], tenantId: string): StatementLine[] {
   const ledger = rec.ledgers.find((l) => l.tenant.id === tenantId);
-  if (!ledger) return null;
-  const paymentById = new Map(payments.map((p) => [p.id, p]));
-
-  const timeline: TimelineEvent[] = [
-    ...ledger.months.map((m) => ({
-      kind: "invoice" as const,
-      date: m.invoice.due_at,
-      id: m.invoice.id,
-      period: m.invoice.period,
-      amount: m.invoice.amount,
-    })),
+  if (!ledger) return [];
+  const byId = new Map(payments.map((p) => [p.id, p]));
+  const lines = [
+    ...ledger.months.map((m) => ({ kind: "invoice" as const, date: m.invoice.due_at, invoice: m.invoice })),
     ...rec.matches
       .filter((m) => m.tenantId === tenantId)
-      .map((m) => ({ m, p: paymentById.get(m.paymentId)! }))
-      .filter(({ p }) => p && p.booked_at <= rec.asOf)
-      .map(({ m, p }) => ({
-        kind: "payment" as const,
-        date: p.booked_at,
-        id: p.id,
-        amount: p.amount,
-        reference: p.reference,
-        method: m.method,
-      })),
-    ...contacts
-      .filter((c) => c.tenantId === tenantId && c.on <= rec.asOf)
-      .map((c) => ({ kind: "contact" as const, date: c.on, by: c.by, note: c.note ?? null })),
-    // A second invoice for the same month, and what was decided about it.
-    ...rec.duplicateChecks
-      .filter((c) => c.invoice.tenant_id === tenantId && c.invoice.due_at <= rec.asOf)
-      .map((check) => ({ kind: "billing" as const, date: check.invoice.due_at, check })),
-  ].sort((a, b) => b.date.localeCompare(a.date) || order(a) - order(b));
-
-  return { ledger, timeline };
+      .map((m) => ({ m, p: byId.get(m.paymentId) }))
+      .filter((x): x is { m: (typeof rec.matches)[number]; p: Payment } => !!x.p && x.p.booked_at <= rec.asOf)
+      .map(({ m, p }) => ({ kind: "payment" as const, date: p.booked_at, payment: p, method: m.method })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === "invoice" ? -1 : 1));
+  let balance = 0;
+  return lines.map((l) => {
+    balance += l.kind === "invoice" ? l.invoice.amount : -l.payment.amount;
+    return { ...l, balance };
+  });
 }
-
-// Same day: show the contact first, then the payment, then the invoice, then any billing correction.
-const order = (e: TimelineEvent) => ({ contact: 0, payment: 1, invoice: 2, billing: 3 })[e.kind];

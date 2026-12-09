@@ -6,7 +6,7 @@ export function TenantAvatar(props: { id: string; name: string; size?: number; c
   return (
     <span className={cn("relative inline-flex shrink-0", className)} style={{ width: size, height: size }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- small local photos */}
-      <img src={`/photos/tenants/${id}.jpg`} alt={name} className="size-full rounded-full object-cover" />
+      <img src={`/photos/tenants/${id}.jpg`} alt="" className="size-full rounded-full object-cover" />
       {children}
     </span>
   );
@@ -17,7 +17,7 @@ export function UnknownSender({ size = 32, className }: { size?: number; classNa
   return (
     <span
       style={{ width: size, height: size, fontSize: Math.max(11, size * 0.42) }}
-      className={cn("grid shrink-0 place-items-center rounded-full border border-dashed border-border text-muted-foreground", className)}
+      className={cn("grid shrink-0 place-items-center rounded-full border border-dashed border-line text-muted", className)}
     >
       ?
     </span>

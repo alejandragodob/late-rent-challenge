@@ -1,4 +1,4 @@
-import { addDays, type TenantLedger } from "./ledger";
+import { addDays, daysBetween, type TenantLedger } from "./ledger";
 import type { Contact, Queue } from "./queue";
 import type { Reconciliation } from "./reconcile";
 import type { MatchMethod, Payment } from "./types";
@@ -14,6 +14,8 @@ export type MonthCollection = {
   unpaid: number;
   billed: number;
   outstanding: number;
+  /** Fully paid within 7 days of the due date. */
+  within7: number;
 };
 
 export type Activity =
@@ -37,6 +39,8 @@ export type Overview = {
 };
 
 const ACTIVITY_DAYS = 7;
+/** "Paid within 7 days of the due date": the dashboard's health line. */
+export const PAID_WITHIN_DAYS = 7;
 
 /** The rent dashboard: everything derived from the same reconciliation and queue as the rest of the page. */
 export function buildOverview(opts: { rec: Reconciliation; queue: Queue; payments: Payment[]; contacts: Contact[] }): Overview {
@@ -90,12 +94,13 @@ export function buildOverview(opts: { rec: Reconciliation; queue: Queue; payment
 }
 
 function collect(period: string, ledgers: TenantLedger[]): MonthCollection {
-  const c: MonthCollection = { period, units: 0, onTime: 0, late: 0, unpaid: 0, billed: 0, outstanding: 0 };
+  const c: MonthCollection = { period, units: 0, onTime: 0, late: 0, unpaid: 0, billed: 0, outstanding: 0, within7: 0 };
   for (const l of ledgers) {
     for (const m of l.months) {
       if (m.invoice.period !== period) continue;
       c.units++;
       c.billed += m.invoice.amount;
+      if (m.settledOn && daysBetween(m.invoice.due_at, m.settledOn) <= PAID_WITHIN_DAYS) c.within7++;
       if (!m.settledOn) c.unpaid++;
       else if (m.onTime) c.onTime++;
       else c.late++;
@@ -103,4 +108,50 @@ function collect(period: string, ledgers: TenantLedger[]): MonthCollection {
     for (const o of l.open) if (o.invoice.period === period) c.outstanding += o.remaining;
   }
   return c;
+}
+
+export type MonthStatus = "onTime" | "late" | "unpaid";
+export const isMonthStatus = (s: unknown): s is MonthStatus => s === "onTime" || s === "late" || s === "unpaid";
+
+/** One tenant's invoice for a month, as the "October so far" list shows it. */
+export type MonthInvoice = {
+  tenant: TenantLedger["tenant"];
+  invoiceId: string;
+  amount: number;
+  status: MonthStatus;
+  /** Day it was fully paid; null while unpaid. */
+  settledOn: string | null;
+  /** Paid late: days after the due date. Unpaid: days overdue as of today. On time: 0. */
+  daysLate: number;
+  /** What's still owed on this invoice. */
+  remaining: number;
+};
+
+/**
+ * The invoices behind one segment of a month's bar, so a click on "Paid late: 5" shows
+ * which five. Same rules as `collect`, so the list always matches the count. Unpaid ones
+ * come biggest-debt first, paid ones latest first.
+ */
+export function monthInvoices(period: string, ledgers: TenantLedger[], status: MonthStatus, asOf: string): MonthInvoice[] {
+  const rows: MonthInvoice[] = [];
+  for (const l of ledgers) {
+    for (const m of l.months) {
+      if (m.invoice.period !== period) continue;
+      const s: MonthStatus = !m.settledOn ? "unpaid" : m.onTime ? "onTime" : "late";
+      if (s !== status) continue;
+      const open = l.open.find((o) => o.invoice.id === m.invoice.id);
+      rows.push({
+        tenant: l.tenant,
+        invoiceId: m.invoice.id,
+        amount: m.invoice.amount,
+        status: s,
+        settledOn: m.settledOn,
+        daysLate: s === "onTime" ? 0 : Math.max(0, daysBetween(m.invoice.due_at, m.settledOn ?? asOf)),
+        remaining: open?.remaining ?? 0,
+      });
+    }
+  }
+  return status === "unpaid"
+    ? rows.sort((a, b) => b.remaining - a.remaining || a.tenant.name.localeCompare(b.tenant.name))
+    : rows.sort((a, b) => b.daysLate - a.daysLate || (b.settledOn ?? "").localeCompare(a.settledOn ?? "") || a.tenant.name.localeCompare(b.tenant.name));
 }

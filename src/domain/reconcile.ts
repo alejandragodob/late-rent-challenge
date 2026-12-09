@@ -48,9 +48,11 @@ export function reconcile(input: {
   payments: Payment[];
   resolutions?: PaymentResolution[];
   invoiceReviews?: InvoiceReview[];
+  /** "Not theirs": tenants a person ruled out for a payment. They stop being suggested for it. */
+  rejections?: { paymentId: string; tenantId: string }[];
   asOf?: string;
 }): Reconciliation {
-  const { invoices, payments, resolutions = [], invoiceReviews = [] } = input;
+  const { invoices, payments, resolutions = [], invoiceReviews = [], rejections = [] } = input;
   const asOf = input.asOf ?? latestBooking(payments);
   const tenants = tenantsFrom(invoices);
   const paymentById = new Map(payments.map((p) => [p.id, p]));
@@ -62,7 +64,9 @@ export function reconcile(input: {
   );
   const excluded = new Set(suspectedDuplicates.keys());
 
-  const { matches, unmatched, ignored } = matchPayments(invoices, payments, resolutions);
+  const { matches, unmatched: found, ignored } = matchPayments(invoices, payments, resolutions);
+  const ruledOut = new Set(rejections.map((r) => `${r.paymentId}:${r.tenantId}`));
+  const unmatched = found.map((u) => ({ ...u, candidates: u.candidates.filter((t) => !ruledOut.has(`${u.payment.id}:${t}`)) }));
 
   // Second pass, only for names that fit several tenants: drop candidates who were fully paid
   // without this payment. Repeat, since each new match can settle another payment.

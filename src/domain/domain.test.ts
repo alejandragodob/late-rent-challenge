@@ -231,25 +231,23 @@ describe("contactConflict", () => {
   });
 });
 
-import { tenantDetail } from "./tenant";
+import { statement } from "./tenant";
 
-describe("tenantDetail", () => {
-  it("shows each month as on time, late or open, and a newest-first timeline", () => {
+describe("statement", () => {
+  it("lists invoices and payments oldest first with the running balance", () => {
     const invoices = [ida("2026-07"), ida("2026-08"), ida("2026-09")];
-    const payments = [pay("P1", "2026-06-28", 8900, "Ida"), pay("P2", "2026-08-10", 8900, "Ida")];
-    const rec = reconcile({ invoices, payments, asOf: "2026-09-20" });
-    const contacts: Contact[] = [{ tenantId: "T1", by: "Sarah", on: "2026-09-15", note: "asked for a date" }];
-    const d = tenantDetail(rec, payments, contacts, "T1")!;
-
-    expect(d.ledger.months.map((m) => [m.invoice.period, m.onTime, m.settledOn])).toEqual([
-      ["2026-07", true, "2026-06-28"],
-      ["2026-08", false, "2026-08-10"],
-      ["2026-09", false, null],
-    ]);
-    expect(d.timeline.map((e) => e.kind)).toEqual(["contact", "invoice", "payment", "invoice", "invoice", "payment"]);
+    const payments = [pay("P1", "2026-06-28", 8900, "Ida"), pay("P2", "2026-08-10", 8900, "Ida"), pay("P3", "2026-09-25", 8900, "Ida")];
+    const lines = statement(reconcile({ invoices, payments, asOf: "2026-09-20" }), payments, "T1");
+    expect(lines.map((l) => [l.kind, l.date, l.balance])).toEqual([
+      ["payment", "2026-06-28", -8900],
+      ["invoice", "2026-07-01", 0],
+      ["invoice", "2026-08-01", 8900],
+      ["payment", "2026-08-10", 0],
+      ["invoice", "2026-09-01", 8900],
+    ]); // P3 is after "today", so it isn't shown yet
   });
 
-  it("returns null for an unknown tenant", () => {
-    expect(tenantDetail(reconcile({ invoices: [ida("2026-09")], payments: [] }), [], [], "nope")).toBeNull();
+  it("is empty for an unknown tenant", () => {
+    expect(statement(reconcile({ invoices: [ida("2026-09")], payments: [] }), [], "nope")).toEqual([]);
   });
 });
