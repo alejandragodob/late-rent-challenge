@@ -11,7 +11,7 @@ const payments = paymentsJson as Payment[];
 
 describe("the rent overview, on Sarah's real data", () => {
   const rec = reconcile({ invoices, payments });
-  const queue = buildQueue({ rec, invoices, contacts: [], owners: new Map() });
+  const queue = buildQueue({ rec, invoices, contacts: [] });
   const o = buildOverview({ rec, queue, payments, contacts: [] });
 
   it("reports on the current rent month, October 2026", () => {

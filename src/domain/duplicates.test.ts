@@ -75,7 +75,7 @@ describe("what that means for the queue", () => {
 
   it("a clear duplicate is never debt and never lands in Check first", () => {
     const rec = reconcile({ invoices, payments, asOf: "2026-03-20" });
-    const q = buildQueue({ rec, invoices, contacts: [], owners: new Map() });
+    const q = buildQueue({ rec, invoices, contacts: [] });
     expect(rec.ledgers[0]?.status).toBe("ok");
     expect(q.checkInvoices).toEqual([]);
     expect(q.settledInvoices.map((c) => c.invoice.id)).toEqual(["INV-0618"]);
@@ -84,7 +84,7 @@ describe("what that means for the queue", () => {
   it("an unclear one isn't debt either, until someone confirms it (D8)", () => {
     const unclear = [...usual, lars("INV-0617", "2026-03"), lars("INV-0618", "2026-03", 13900, "2026-03-05")];
     const rec = reconcile({ invoices: unclear, payments, asOf: "2026-03-20" });
-    const q = buildQueue({ rec, invoices: unclear, contacts: [], owners: new Map() });
+    const q = buildQueue({ rec, invoices: unclear, contacts: [] });
     expect(rec.ledgers[0]?.status).toBe("ok");
     expect(q.checkInvoices.map((c) => c.invoice.id)).toEqual(["INV-0618"]);
   });

@@ -37,7 +37,7 @@ describe("on Sarah's real data", () => {
   });
 
   it("never puts a tenant who could have paid into a reminder list", () => {
-    const q = buildQueue({ rec, invoices, contacts: [], owners: new Map() });
+    const q = buildQueue({ rec, invoices, contacts: [] });
     const chased = [...q.firstReminder, ...q.followUp].map((r) => r.ledger.tenant.id);
     const onHold = new Set(q.onHold.map((l) => l.tenant.id));
     expect(chased.some((id) => onHold.has(id))).toBe(false);

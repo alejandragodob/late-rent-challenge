@@ -45,7 +45,6 @@ export type PaymentCheck = { payment: Payment; reason: Unmatched["reason"]; sugg
 
 export type ChaseRow = {
   ledger: TenantLedger;
-  owner: string | null;
   /** Contacts since this tenant's oldest unpaid invoice fell due, newest first. */
   contacts: Contact[];
   nextOn: string | null;
@@ -127,10 +126,9 @@ export function buildQueue(opts: {
   rec: Reconciliation;
   invoices: Invoice[];
   contacts: Contact[];
-  owners: Map<string, string>;
   rules?: Rules;
 }): Queue {
-  const { rec, invoices, contacts, owners, rules = DEFAULT_RULES } = opts;
+  const { rec, invoices, contacts, rules = DEFAULT_RULES } = opts;
 
   // Only payments that could explain somebody's debt are worth a person's time now.
   const relevant = new Map<string, Unmatched>();
@@ -169,7 +167,6 @@ export function buildQueue(opts: {
       .sort((a, b) => b.on.localeCompare(a.on));
     const row: ChaseRow = {
       ledger,
-      owner: owners.get(ledger.tenant.id) ?? null,
       contacts: episode,
       nextOn: episode[0] ? addDays(episode[0].on, rules.followUpAfterDays) : null,
     };
@@ -185,20 +182,4 @@ export function buildQueue(opts: {
   queue.waiting.sort((a, b) => (a.nextOn ?? "").localeCompare(b.nextOn ?? ""));
   queue.onHold.sort((a, b) => b.daysOverdue - a.daysOverdue);
   return queue;
-}
-
-/**
- * The guard against the "two emails two days apart" incident: refuse a contact if
- * anyone contacted this tenant within the follow-up window, unless explicitly overridden.
- */
-export function contactConflict(
-  tenantId: string,
-  on: string,
-  contacts: Contact[],
-  rules: Rules = DEFAULT_RULES,
-): Contact | null {
-  const recent = contacts
-    .filter((c) => c.tenantId === tenantId && c.on <= on && daysBetween(c.on, on) < rules.followUpAfterDays)
-    .sort((a, b) => b.on.localeCompare(a.on));
-  return recent[0] ?? null;
 }

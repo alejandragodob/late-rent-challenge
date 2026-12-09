@@ -48,7 +48,7 @@ export async function loadState(asOf: string, me: string) {
   ]);
   const invoiceReviews = reviews.map((r) => ({ invoiceId: r.invoiceId, verdict: r.verdict }));
   const rec = reconcile({ invoices, payments, resolutions, invoiceReviews, rejections, asOf });
-  const queue = buildQueue({ rec, invoices, contacts, owners: new Map() });
+  const queue = buildQueue({ rec, invoices, contacts });
   const list = buildLateList({ rec, contacts, snoozes, locks: locks(), me });
   const comments = buildThreads(notes as Comment[]);
   return { rec, queue, list, contacts, resolutions, rejections, snoozes, comments };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { matchPayments, findSuspectedDuplicates, nameTokens } from "./matching";
 import { reconcile } from "./reconcile";
-import { buildQueue, contactConflict, type Contact } from "./queue";
+import { buildQueue, type Contact } from "./queue";
 import type { Invoice, Payment } from "./types";
 
 let n = 0;
@@ -180,31 +180,31 @@ describe("buildQueue", () => {
   const rec = reconcile({ invoices, payments: [], asOf: "2026-09-20" });
 
   it("puts uncontacted late tenants in first reminder, oldest first", () => {
-    const q = buildQueue({ rec, invoices, contacts: [], owners: new Map() });
+    const q = buildQueue({ rec, invoices, contacts: [] });
     expect(q.firstReminder.map((r) => r.ledger.tenant.id).sort()).toEqual(["T1", "T4"]);
   });
 
   it("moves a contacted tenant to waiting, then to follow up after a week", () => {
     const contacts: Contact[] = [{ tenantId: "T1", by: "Jonas", on: "2026-09-15" }];
-    const q = buildQueue({ rec, invoices, contacts, owners: new Map() });
+    const q = buildQueue({ rec, invoices, contacts });
     expect(q.waiting.map((r) => r.ledger.tenant.id)).toEqual(["T1"]);
     expect(q.waiting[0]?.nextOn).toBe("2026-09-22");
 
     const later = reconcile({ invoices, payments: [], asOf: "2026-09-25" });
-    const q2 = buildQueue({ rec: later, invoices, contacts, owners: new Map() });
+    const q2 = buildQueue({ rec: later, invoices, contacts });
     expect(q2.followUp.map((r) => r.ledger.tenant.id)).toEqual(["T1"]);
   });
 
   it("does not chase inside the grace period", () => {
     const early = reconcile({ invoices, payments: [], asOf: "2026-09-04" });
-    const q = buildQueue({ rec: early, invoices, contacts: [], owners: new Map() });
+    const q = buildQueue({ rec: early, invoices, contacts: [] });
     expect(q.firstReminder).toEqual([]);
     expect(q.withinGrace).toHaveLength(2);
   });
 
   it("drops a tenant from every list the moment their payment arrives", () => {
     const paid = reconcile({ invoices, payments: [pay("P1", "2026-09-19", 8900, "Ida")], asOf: "2026-09-20" });
-    const q = buildQueue({ rec: paid, invoices, contacts: [], owners: new Map() });
+    const q = buildQueue({ rec: paid, invoices, contacts: [] });
     expect(q.firstReminder.map((r) => r.ledger.tenant.id)).toEqual(["T4"]);
   });
 
@@ -215,19 +215,9 @@ describe("buildQueue", () => {
       payments: [pay("P1", "2026-08-02", 10200, "Karen Nowak"), pay("P2", "2026-09-03", 10200, "2026-09 rent")],
       asOf: "2026-09-20",
     });
-    const q = buildQueue({ rec: r, invoices: invs, contacts: [], owners: new Map() });
+    const q = buildQueue({ rec: r, invoices: invs, contacts: [] });
     expect(q.checkPayments[0]?.suggestions.map((s) => s.tenant.id)).toEqual(["T2", "T4"]);
     expect(q.onHold).toHaveLength(2);
-  });
-});
-
-describe("contactConflict", () => {
-  const contacts: Contact[] = [{ tenantId: "T1", by: "Sarah", on: "2026-09-10" }];
-  it("blocks a second contact two days later (the incident in Sarah's message)", () => {
-    expect(contactConflict("T1", "2026-09-12", contacts)?.by).toBe("Sarah");
-  });
-  it("allows a follow up after the waiting period", () => {
-    expect(contactConflict("T1", "2026-09-17", contacts)).toBeNull();
   });
 });
 

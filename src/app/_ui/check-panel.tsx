@@ -10,7 +10,7 @@ import { day, dkk, monthName, tenantHref, type Ctx } from "./ctx";
 
 /**
  * "Check before emailing": bank payments that might already cover a late tenant. Shown
- * first, because chasing someone who has paid is the mistake that started this (goal 1).
+ * first, because chasing someone who has paid is the mistake that started this (D4).
  * Rumli suggests; a person confirms or rules out. Never placed on the amount alone.
  *
  * One list, one line per payment (amount, date, reference, who it might be), so all of them

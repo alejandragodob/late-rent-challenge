@@ -121,7 +121,7 @@ describe("drafts", () => {
 });
 
 describe("needsAttention: sorted by what's most likely to cost money", () => {
-  const queue = buildQueue({ rec, invoices, contacts: [], owners: new Map() });
+  const queue = buildQueue({ rec, invoices, contacts: [] });
   const rows = buildLateList({ rec, contacts: [], me: "Sarah" }).rows;
   const items = needsAttention({ rows, checkPayments: queue.checkPayments, asOf });
 
@@ -161,7 +161,7 @@ describe("buildFeed and the 7-day line", () => {
   });
 
   it("counts units paid within 7 days of the due date", () => {
-    const o = buildOverview({ rec, queue: buildQueue({ rec, invoices, contacts: [], owners: new Map() }), payments, contacts: [] });
+    const o = buildOverview({ rec, queue: buildQueue({ rec, invoices, contacts: [] }), payments, contacts: [] });
     for (const m of o.months) expect(m.within7).toBeLessThanOrEqual(m.onTime + m.late);
     expect(o.months[0].within7).toBeGreaterThan(o.thisMonth.within7);
   });
@@ -234,7 +234,7 @@ describe("readCheck: one clear match, or a tie said once", () => {
 import { monthInvoices } from "./overview";
 
 describe("monthInvoices: who is behind each part of the month's bar", () => {
-  const o = buildOverview({ rec, queue: buildQueue({ rec, invoices, contacts: [], owners: new Map() }), payments, contacts: [] });
+  const o = buildOverview({ rec, queue: buildQueue({ rec, invoices, contacts: [] }), payments, contacts: [] });
   const m = o.thisMonth;
   const list = (s: "onTime" | "late" | "unpaid") => monthInvoices(m.period, rec.ledgers, s, asOf);
 
